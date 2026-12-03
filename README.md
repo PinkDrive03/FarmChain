@@ -1,3 +1,7 @@
+Cập nhật toàn bộ giao diện, bộ icon và ảnh ImageGen: [phạm vi, tài nguyên và kiểm thử](docs/FULL_UI_20261203.md).
+
+Cập nhật giao diện app, trợ lý nổi và sửa quét QR: [thay đổi và kiểm thử 03/12/2026](docs/MOBILE_ASSISTANT_QR_20261203.md).
+
 Customer Web/PWA: [trải nghiệm, QR, bảo vệ dữ liệu và triển khai](docs/CUSTOMER_PWA_20261203.md). Mở `/trace`.
 
 Admin Control Tower: [phạm vi, migration và xác minh](docs/ADMIN_CONTROL_TOWER_20261203.md).

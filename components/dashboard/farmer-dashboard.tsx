@@ -2,6 +2,7 @@
 import { useT } from "@/components/language-provider";
 
 import Link from "next/link";
+import { FarmIcon } from "@/components/design/farm-icon";
 import {translateUi,type UiLocale} from "@/lib/i18n";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -142,7 +143,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
         ? `/dashboard/mua-vu?${new URLSearchParams({ action: "create", ...(areaFilter ? { area: areaFilter } : {}) })}`
         : "/dashboard/vung-trong";
   return (
-    <div className="farmer-workspace">
+    <div className="farmer-workspace" data-page={page}>
       <header className="farmer-heading">
         <div>
           <nav aria-label={uiText("Đường dẫn")}>
@@ -192,23 +193,8 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
         <>
           {page === "tong-quan" && (
             <>
-              <ol className="farm-workflow" aria-label={uiText("Quy trình canh tác")}>
-                {[
-                  uiText("Vùng trồng"),
-                  uiText("Mùa vụ"),
-                  uiText("Canh tác"),
-                  uiText("Thu hoạch"),
-                  uiText("Bàn giao"),
-                  "Packer",
-                  "QA",
-                  uiText("Truy xuất"),
-                ].map((s, i) => (
-                  <li key={s}>
-                    <span>{i + 1}</span>
-                    {s}
-                  </li>
-                ))}
-              </ol>
+              <section className="farmer-welcome"><div><p>{uiText("NÔNG HỘ CỦA BẠN")}</p><h2>{uiText("Chăm mùa vụ,")}<br/>{uiText("vững vụ thu.")}</h2><span>{dashboard.user.organization}</span></div><img src="/images/farmchain/orchard.webp" alt=""/></section>
+              <nav className="farmer-shortcuts" aria-label={uiText("Thao tác nhanh")}><Link href="/dashboard/mua-vu"><FarmIcon name="records" size={38}/><span>{uiText("Ghi canh tác")}</span></Link><Link href="/dashboard/vung-trong"><FarmIcon name="grow" size={38}/><span>{uiText("Vùng trồng")}</span></Link><Link href="/dashboard/ban-giao"><FarmIcon name="logistics" size={38}/><span>{uiText("Bàn giao")}</span></Link></nav>
               <dl className="farm-metrics">
                 {[
                   [uiText("Vùng trồng"), data.areas.length],
@@ -232,7 +218,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                 ))}
               </dl>
               <section className="farm-panel">
-                <h2>{uiText("Bước tiếp theo")}</h2>
+                <h2>{uiText("Vườn của bạn")}</h2>
                 {!data.areas.length ? (
                   <Empty>
                     {uiText("Tạo vùng trồng trên bản đồ, sau đó tạo mùa vụ để bắt đầu ghi canh tác.")}{" "}
@@ -294,10 +280,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                     seasons={data.seasons}
                   />
                 </section>
-                <section className="farm-panel">
-                  <h2>{uiText("Cần kiểm tra")}</h2>
-                  <Insights items={data.insights.slice(0, 5)} />
-                </section>
+
               </div>
             </>
           )}

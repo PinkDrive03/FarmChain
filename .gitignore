@@ -1,4 +1,5 @@
 node_modules
+.venv/
 .next
 .next-farmer-check
 .next-qa-check
@@ -27,6 +28,7 @@ __pycache__/
 *.tsbuildinfo
 .vercel/
 .chrome-preview/
+.qa-artifacts/
 
 # Runtime databases and credentials
 *.db

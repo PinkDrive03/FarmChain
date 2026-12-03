@@ -5,26 +5,17 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { LayoutGroup, motion } from "motion/react";
 import {
-  Boxes,
-  ClipboardCheck,
-  History,
   Languages,
-  LayoutDashboard,
   LogOut,
-  MapPinned,
   Moon,
-  Package,
   PanelLeftClose,
-  PanelLeftOpen,
   QrCode,
   Settings2,
-  ShieldCheck,
-  Sprout,
   Sun,
-  Warehouse,
   X,
   type LucideIcon,
 } from "lucide-react";
+import { FarmIcon, pageIcon } from "@/components/design/farm-icon";
 import { BrandMark } from "@/components/brand-logo";
 import { useFarmMotion } from "@/components/motion-preference";
 import {
@@ -46,44 +37,27 @@ type SidebarProps = {
   onLogout: () => void;
 };
 
-const pageIcons: Record<DashboardPage, LucideIcon> = {
-"tai-khoan": Settings2,
-"to-chuc": Settings2,
-"giam-sat-chuoi": Settings2,
-"chat-luong-thu-hoi": Settings2,
-"ai-monitoring": Settings2,
-"blockchain-explorer": Settings2,
-"danh-muc": Settings2,
-"audit-log": Settings2,
-"cai-dat": Settings2,
-
-  "yeu-cau-kiem-dinh": ClipboardCheck, "truy-vet-nguon-goc": Boxes,
-  "chung-nhan": ShieldCheck, "cach-ly-thu-hoi": ShieldCheck,
-  "kho-nguyen-lieu":Warehouse, "dong-goi":Package, "kiem-dinh-chat-luong":ClipboardCheck,
-  "kho-thanh-pham":Warehouse, "qr-xuat-kho":QrCode,
-  "mua-vu": ClipboardCheck, "ban-giao": Warehouse, "canh-bao-ai": ShieldCheck,
-  "tong-quan": LayoutDashboard,
-  "lo-nong-san": Package,
-  "tiep-nhan-dong-goi": Warehouse,
-  "kiem-duyet": ShieldCheck,
-  "ho-so-qa": ClipboardCheck,
-  "nhat-ky": History,
-  "vung-trong": MapPinned,
-};
-
 export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, onLogout }: SidebarProps) {
   const uiText = useT();
   const navigation = navigationForRole(user.role);
   const reduced = useFarmMotion();
   const closeButton = useRef<HTMLButtonElement>(null);
+  const closeHandler = useRef(onClose);
+  closeHandler.current = onClose;
   const { locale, appearance, setLocale, setAppearance } = useDashboardPreferences();
   const initials = user.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toLocaleUpperCase("vi");
 
   useEffect(() => {
     if (!mobileOpen) return;
-    closeButton.current?.focus({ preventScroll: true });
-    return () => document.getElementById("workspace-menu-trigger")?.focus({ preventScroll: true });
-  }, [mobileOpen]);
+    const frame = window.requestAnimationFrame(() => closeButton.current?.focus({ preventScroll: true }));
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") closeHandler.current(); };
+    document.addEventListener("keydown", escape);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", escape);
+      document.getElementById(user.role === "FARMER" ? "farmer-menu-trigger" : "workspace-menu-trigger")?.focus({ preventScroll: true });
+    };
+  }, [mobileOpen, user.role]);
 
   return (
     <>
@@ -110,7 +84,7 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
             onClose();
           }
           if (event.key !== "Tab") return;
-          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)"));
+          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[href], button:not(:disabled)")).filter(item => item.getClientRects().length > 0);
           const first = items[0];
           const last = items.at(-1);
           if (event.shiftKey && document.activeElement === first) {
@@ -128,7 +102,7 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
             <span className="sidebar-label truncate text-xl font-black tracking-[-.045em]">FarmChain</span>
           </Link>
           <button ref={closeButton} type="button" onClick={onClose} aria-label={dashboardText(locale, "close")} className="grid size-11 shrink-0 place-items-center rounded-xl text-emerald-50 hover:bg-white/10 lg:hidden"><X size={20} /></button>
-          <button type="button" onClick={onToggle} aria-label={dashboardText(locale, expanded ? "collapse" : "expand")} className="sidebar-label hidden size-10 shrink-0 place-items-center rounded-xl text-emerald-50 hover:bg-white/10 lg:grid">
+          <button type="button" onClick={onToggle} aria-label={dashboardText(locale, expanded ? "collapse" : "expand")} className="sidebar-collapse-toggle sidebar-label hidden size-10 shrink-0 place-items-center rounded-xl text-emerald-50 hover:bg-white/10 lg:grid">
             <PanelLeftClose size={19} />
           </button>
         </div>
@@ -142,7 +116,6 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
           <LayoutGroup id="workspace-nav">
             {navigation.map((item) => {
               const active = page === item.page;
-              const Icon = pageIcons[item.page];
               const label = pageLabel(locale, item.page, user.role);
               return (
                 <Link
@@ -154,8 +127,8 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
                   title={!expanded ? label : undefined}
                   className={`workspace-sidebar-link group isolate flex min-h-[52px] items-center gap-3 rounded-xl px-3 text-sm ${active ? "font-extrabold text-white" : "font-semibold text-emerald-50/80 hover:bg-white/[.08] hover:text-white"}`}
                 >
-                  {active && <motion.span aria-hidden="true" layoutId={reduced ? undefined : "workspace-active"} transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 340, damping: 30 }} className="pointer-events-none absolute inset-0 -z-10 rounded-xl border border-white/15 bg-white/[.13] shadow-[inset_3px_0_0_#bef264]" />}
-                  <Icon aria-hidden="true" size={20} strokeWidth={active ? 2.4 : 2} className="shrink-0" />
+                  {active && <motion.span aria-hidden="true" layoutId={reduced ? undefined : "workspace-active"} transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 340, damping: 30 }} className="pointer-events-none absolute inset-0 -z-10 rounded-xl border border-white/15 bg-white/[.13]" />}
+                  <FarmIcon name={pageIcon(item.page)} size={30}/>
                   <span className="sidebar-label min-w-0 leading-tight">{uiText(label)}</span>
                   <span className="sidebar-tooltip" role="tooltip">{uiText(label)}</span>
                 </Link>
@@ -169,7 +142,7 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[.14em] text-emerald-100/75"><Settings2 size={15} /> {dashboardText(locale, "preferences")}</div>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setLocale(locale === "vi" ? "en" : "vi")} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[.07] px-2 text-xs font-extrabold hover:bg-white/[.12]"><Languages size={15} /> {locale === "vi" ? "VI" : "EN"}</button>
-              <button type="button" onClick={() => setAppearance(appearance === "light" ? "dark" : "light")} aria-label={dashboardText(locale, "appearance")} className="flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[.07] px-2 text-xs font-extrabold hover:bg-white/[.12]">{appearance === "light" ? <Sun size={15} /> : <Moon size={15} />} {dashboardText(locale, appearance)}</button>
+              {user.role !== "FARMER" && <button type="button" onClick={() => setAppearance(appearance === "light" ? "dark" : "light")} aria-label={dashboardText(locale, "appearance")} className="flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[.07] px-2 text-xs font-extrabold hover:bg-white/[.12]">{appearance === "light" ? <Sun size={15} /> : <Moon size={15} />} {dashboardText(locale, appearance)}</button>}
             </div>
           </div>
 

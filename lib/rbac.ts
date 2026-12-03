@@ -103,7 +103,7 @@ const rolePages: Record<Role, NavigationItem[]> = {
 };
 
 export function navigationForRole(role: Role) {
-  return rolePages[role].map(({ page, label }) => ({
+  return rolePages[role].filter(({ page }) => page !== "canh-bao-ai" && page !== "ai-monitoring").map(({ page, label }) => ({
     page,
     label: label ?? dashboardPages[page].title,
     href: dashboardHref(page),

@@ -1,6 +1,7 @@
 "use client";
 import { useT } from "@/components/language-provider";
 import Link from "next/link";
+import { WorkspaceVisual } from "@/components/design/workspace-visual";
 import {ConsumerFeedbackInbox} from "./consumer-feedback-inbox";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
@@ -157,7 +158,7 @@ export function QualityWorkspace({ page }: { page: DashboardPage }) {
     detail?.cases[0];
   return (
     <div className="farmer-workspace qa-workspace">
-      <header className="farmer-heading">
+      <header className="farmer-heading" data-overview={page === "tong-quan" || undefined}>
         <div>
           <nav aria-label={uiText("Đường dẫn")}>
             <Link href={qLink("tong-quan")}>QA</Link> / {uiText(qualityPages[page])}
@@ -176,6 +177,7 @@ export function QualityWorkspace({ page }: { page: DashboardPage }) {
           <Link className="farm-button" href={qLink("yeu-cau-kiem-dinh")}>
             {uiText("Mở yêu cầu kiểm định ")}</Link>
         </div>
+        {page === "tong-quan" && <WorkspaceVisual role="QA"/>}
       </header>
       {error && (
         <p role="alert" className="farm-message error">

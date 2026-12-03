@@ -4,6 +4,7 @@ import { useT } from "@/components/language-provider";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
+import { FarmIcon, type FarmIconName } from "@/components/design/farm-icon";
 import { FarmPageHeader } from "@/components/farm-page";
 import { useFarmMotion } from "@/components/motion-preference";
 import type { Account, Role } from "@/lib/api";
@@ -15,6 +16,7 @@ type LoginScreenProps = {
   onCredentialsLogin: (email: string, password: string) => void;
 };
 
+const roleArtwork: Record<Role, FarmIconName> = { FARMER: "grow", PACKER: "pack", QA: "quality", ADMIN: "records", CUSTOMER: "trace" };
 const roleOrder: Role[] = ["FARMER", "PACKER", "QA", "ADMIN", "CUSTOMER"];
 
 export function LoginScreen({
@@ -44,19 +46,20 @@ export function LoginScreen({
   }
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="auth-site min-h-screen bg-canvas">
       <FarmPageHeader>
         <Link href="/" className="action-motion inline-flex min-h-10 items-center px-2 text-sm font-semibold text-farm-950 hover:underline">{uiText("Về trang chủ")}</Link>
       </FarmPageHeader>
-      <main className="mx-auto max-w-xl px-4 py-6 sm:px-8 sm:py-12">
-        <section aria-labelledby="login-heading" className="workspace-content rounded-2xl border border-slate-200 bg-white p-5 sm:p-8">
+      <main className="auth-layout">
+        <aside className="auth-story"><img src="/images/farmchain/orchard.webp" alt=""/><div><p className="design-eyebrow">FarmChain</p><h2>{uiText("Một hành trình,")}<br/>{uiText("nhiều người đồng hành.")}</h2><p>{uiText("Từ công việc tại vườn đến thông tin trên từng sản phẩm.")}</p></div></aside>
+        <section aria-labelledby="login-heading" className="auth-panel workspace-content">
           <h1 id="login-heading" className="text-3xl font-extrabold tracking-tight text-farm-950 sm:text-4xl">{uiText("Đăng nhập")}</h1>
           {error && <p role="alert" className="mt-4 rounded-lg border border-farm-200 bg-farm-50 p-3 text-sm font-medium">{uiText(error)}</p>}
 
           {hasDemo && (
             <div className="mt-5">
               <h2 className="mb-2 text-sm font-semibold text-slate-600">{uiText("Chọn vai trò demo")}</h2>
-              <ul className="divide-y divide-slate-200 border-y border-slate-200">
+              <ul className="auth-roles">
                 {orderedAccounts.map((account) => (
                   <li key={account.id} className="list-item-enter">
                     <button
@@ -66,7 +69,7 @@ export function LoginScreen({
                       aria-pressed={selectedAccountId === account.id}
                       className="ink-row row-motion flex min-h-12 w-full items-center justify-between gap-3 px-2 py-2.5 text-left disabled:opacity-60 sm:px-3"
                     >
-                      <span className="ink-row-title min-w-0 text-sm font-semibold text-slate-950 sm:text-base">{account.roleLabel}</span>
+                      <FarmIcon name={roleArtwork[account.role]} size={38}/><span className="auth-role-label ink-row-title min-w-0 text-sm font-semibold text-slate-950 sm:text-base">{account.roleLabel}</span>
                       {selectedAccountId === account.id && <span className="shrink-0 text-sm font-semibold text-farm-800">{uiText("Đã điền")}</span>}
                     </button>
                   </li>

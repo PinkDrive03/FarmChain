@@ -455,7 +455,7 @@ summary {
 
 .action-motion:active:not(:disabled) { translate: 0 0; }
 .workspace-link { position: relative; }
-.workspace-sidebar { transition: width .28s var(--ease-out), transform .3s cubic-bezier(.32,.72,0,1), visibility .3s; }
+.workspace-sidebar { transition: width .28s var(--ease-out), transform .3s cubic-bezier(.32,.72,0,1); }
 .workspace-shell-main { transition: padding-left .28s var(--ease-out); }
 .workspace-topbar { box-shadow: 0 1px 0 rgb(var(--farm-200) / .35), 0 10px 30px rgb(15 65 39 / .035); }
 .dashboard-shell { background-image: radial-gradient(circle at 90% 0%, rgb(var(--farm-100) / .55), transparent 30rem); }

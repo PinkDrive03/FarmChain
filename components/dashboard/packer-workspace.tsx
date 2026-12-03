@@ -1,6 +1,7 @@
 "use client";
 import { useT } from "@/components/language-provider";
 import Link from "next/link";
+import { WorkspaceVisual } from "@/components/design/workspace-visual";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api, formatDateTime } from "@/lib/api";
@@ -157,7 +158,7 @@ export function PackerWorkspace({ page }: { page: DashboardPage }) {
   }
   return (
     <div className="farmer-workspace packer-workspace">
-      <header className="farmer-heading">
+      <header className="farmer-heading" data-overview={page === "tong-quan" || undefined}>
         <div>
           <nav aria-label={uiText("Đường dẫn")}>
             <Link href={packerLink("tong-quan")}>Packer</Link> /{" "}
@@ -178,6 +179,7 @@ export function PackerWorkspace({ page }: { page: DashboardPage }) {
             {primaryText}
           </Link>
         </div>
+        {page === "tong-quan" && <WorkspaceVisual role="PACKER"/>}
       </header>
       {error && (
         <p role="alert" className="farm-message error">

@@ -1,7 +1,8 @@
 "use client";
 import { useT } from "@/components/language-provider";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { FarmIcon } from "@/components/design/farm-icon";
+import { Children, cloneElement, isValidElement, useState, type ReactNode } from "react";
 import { stateLabels, seasonHref, type Insight } from "@/lib/farmer";
 export function Insights({ items }: { items: Insight[] }) {
   const uiText = useT();
@@ -35,7 +36,7 @@ export function Field({
   );
 }
 export function Empty({ children }: { children: ReactNode }) {
-  const uiText=useT(); return <p className="farm-empty">{uiText(children)}</p>;
+  const uiText=useT(); return <div className="farm-empty"><FarmIcon name="pack" size={42}/><div>{uiText(children)}</div></div>;
 }
 export function Badge({ status }: { status: string }) {
   const uiText = useT();
@@ -72,7 +73,12 @@ export function PagedTable({
               ))}
             </tr>
           </thead>
-          <tbody>{rows.slice((current - 1) * size, current * size)}</tbody>
+          <tbody>{rows.slice((current - 1) * size, current * size).map(row => {
+            if (!isValidElement<{ children?: ReactNode }>(row)) return row;
+            return cloneElement(row, {}, Children.map(row.props.children, (cell, i) =>
+              isValidElement<{ "data-label"?: string }>(cell) ? cloneElement(cell, { "data-label": headers[i] }) : cell,
+            ));
+          })}</tbody>
         </table>
       </div>
       {total > 1 && (

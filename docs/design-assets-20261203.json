@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-03",
+  "tool": "Built-in image_gen.imagegen",
+  "reference": "https://coldslot-ueh.vercel.app/",
+  "artDirection": "Forest green / sage / ivory / restrained ochre. Isometric outlined feature icons; natural editorial agricultural photos.",
+  "assets": [
+    {
+      "key": "icon-grow",
+      "file": "public/images/farmchain/icon-grow.webp",
+      "original": ".qa-artifacts/generated-originals/icon-grow.png",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: one individual UI feature icon for FarmChain, professional agricultural traceability app. Cohesive set art direction: precise editorial isometric vector-style illustration, dark forest-green clean uniform outlines, flat sage and ivory facets with one restrained ochre detail, crisp edges, no glossy materials, no clay, no gradient, no glow, no text, no letters, no watermark, no frame, no circle or square backing. Palette #193D2E #729168 #DDE7D2 #F7F6EE #BD985D. A single centered compact recognizable object with generous clear silhouette occupying 75% of square canvas. Real transparent background and alpha, no drop shadow. Subject: a small cultivated field with three furrows and one strong two-leaf seedling growing from it. Three-quarter isometric view, minimalist but drawn with craft, readable at 40 pixels."
+    },
+    {
+      "key": "icon-pack",
+      "file": "public/images/farmchain/icon-pack.webp",
+      "original": ".qa-artifacts/generated-originals/icon-pack.png",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: one individual UI feature icon for FarmChain, professional agricultural traceability app. Cohesive set art direction: precise editorial isometric vector-style illustration, dark forest-green clean uniform outlines, flat sage and ivory facets with one restrained ochre detail, crisp edges, no glossy materials, no clay, no gradient, no glow, no text, no letters, no watermark, no frame, no circle or square backing. Palette #193D2E #729168 #DDE7D2 #F7F6EE #BD985D. A single centered compact recognizable object with generous clear silhouette occupying 75% of square canvas. Real transparent background and alpha, no drop shadow. Subject: an open corrugated produce carton containing two mangoes and one leaf, in a three-quarter isometric view. Keep structure simple and centered, readable at 40 pixels."
+    },
+    {
+      "key": "orchard",
+      "file": "public/images/farmchain/orchard.webp",
+      "original": ".qa-artifacts/generated-originals/orchard.png",
+      "transparent": false,
+      "prompt": "Use case: photorealistic-natural. Asset type: wide landscape editorial homepage hero for Vietnamese agricultural traceability website FarmChain, also cropped as a mobile banner. A real-looking Mekong Delta mango orchard at early morning, leafy rows receding in perspective, weathered wooden harvest crates with green and golden mangoes in the right foreground, one adult Vietnamese farmer in plain work clothes seen from far behind mid-distance tending a tree. Wide 16:9 composition, primary detailed subject on the right half, left half softer quiet sunlit tree foliage for a text overlay. Natural documentary agricultural photography, restrained muted greens, warm ivory sunlight, no oversaturation, no artificial HDR, real imperfections on fruit and wood, subtle grain, believable professional camera image. No text, no logos, no certificates, no QR codes, no watermark, no UI elements."
+    },
+    {
+      "key": "icon-quality",
+      "file": "public/images/farmchain/icon-quality.webp",
+      "original": ".qa-artifacts/generated-originals/icon-quality.png",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: one individual UI feature icon for FarmChain, professional agricultural traceability app. Cohesive set art direction: precise editorial isometric vector-style illustration, dark forest-green clean uniform outlines, flat sage and ivory facets with one restrained ochre detail, crisp edges, no glossy materials, no clay, no gradient, no glow, no text, no letters, no watermark, no frame, no circle or square backing. Palette #193D2E #729168 #DDE7D2 #F7F6EE #BD985D. A single centered compact recognizable object with generous clear silhouette occupying 75% of square canvas. Real transparent background and alpha, no drop shadow. Subject: a quality inspection clipboard with three simple check marks and a small two-leaf sprig alongside, three-quarter isometric view. Not a certificate or official seal. Minimal details readable at 40 pixels."
+    },
+    {
+      "key": "icon-trace",
+      "file": "public/images/farmchain/icon-trace.webp",
+      "original": ".qa-artifacts/generated-originals/icon-trace.png",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: one individual UI feature icon for FarmChain, professional agricultural traceability app. Cohesive set art direction: precise editorial isometric vector-style illustration, dark forest-green clean uniform outlines, flat sage and ivory facets with one restrained ochre detail, crisp edges, no glossy materials, no clay, no gradient, no glow, no text, no letters, no watermark, no frame, no circle or square backing. Palette #193D2E #729168 #DDE7D2 #F7F6EE #BD985D. A single centered compact recognizable object with generous clear silhouette occupying 75% of square canvas. Real transparent background and alpha, no drop shadow. Subject: a chunky ivory product hang tag with a dark green abstract matrix-code motif, three large square corner markers, and one simple leaf at its side. The matrix is decorative and intentionally not a scannable QR code. Three-quarter isometric view, readable at 40 pixels."
+    },
+    {
+      "key": "icon-logistics",
+      "file": "public/images/farmchain/icon-logistics.webp",
+      "original": ".qa-artifacts/generated-originals/icon-logistics.png",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: one individual UI feature icon for FarmChain, professional agricultural traceability app. Cohesive set art direction: precise editorial isometric vector-style illustration, dark forest-green clean uniform outlines, flat sage and ivory facets with one restrained ochre detail, crisp edges, no glossy materials, no clay, no gradient, no glow, no text, no letters, no watermark, no frame, no circle or square backing. Palette #193D2E #729168 #DDE7D2 #F7F6EE #BD985D. A single centered compact recognizable object with generous clear silhouette occupying 75% of square canvas. Real transparent background and alpha, no drop shadow. Subject: a compact produce delivery truck with sage cargo box, dark green cabin and two clearly drawn wheels, one little golden produce crate at its rear. Three-quarter isometric view, simple silhouette, readable at 40 pixels."
+    },
+    {
+      "key": "icon-records",
+      "file": "public/images/farmchain/icon-records.webp",
+      "original": ".qa-artifacts/generated-originals/icon-records.png",
+      "transparent": true,
+      "prompt": "Use case: stylized-concept. Asset type: one individual UI feature icon for FarmChain, professional agricultural traceability app. Cohesive set art direction: precise editorial isometric vector-style illustration, dark forest-green clean uniform outlines, flat sage and ivory facets with one restrained ochre detail, crisp edges, no glossy materials, no clay, no gradient, no glow, no text, no letters, no watermark, no frame, no circle or square backing. Palette #193D2E #729168 #DDE7D2 #F7F6EE #BD985D. A single centered compact recognizable object with generous clear silhouette occupying 75% of square canvas. Real transparent background and alpha, no drop shadow. Subject: an open ivory record ledger with a small forest-green rising bar chart on one page and three short straight lines on the other, restrained golden bookmark, three-quarter isometric view, readable at 40 pixels."
+    },
+    {
+      "key": "packhouse",
+      "file": "public/images/farmchain/packhouse.webp",
+      "original": ".qa-artifacts/generated-originals/packhouse.png",
+      "transparent": false,
+      "prompt": "Use case: photorealistic-natural. Asset type: wide editorial supporting photograph for a Vietnamese farm traceability operations app. Clean modest modern produce packing house in Vietnam, a stainless steel sorting table with green and yellow mangoes in the foreground, tidy stackable pale gray produce crates, two adult workers far in the background wearing simple pale green work coats and hairnets and inspecting fruit. Window daylight, quiet documentary realism, muted forest greens, stone white and natural fruit yellow, subtle texture, photographic rather than rendered. Wide horizontal 16:9 composition with strong horizontal lines and uncluttered zones for cropping. No text, no logo, no readable labels, no certification marks, no QR codes, no watermark, no sci-fi machinery."
+    },
+    {
+      "key": "produce",
+      "file": "public/images/farmchain/produce.webp",
+      "original": ".qa-artifacts/generated-originals/produce.png",
+      "transparent": false,
+      "prompt": "Use case: photorealistic-natural. Asset type: editorial produce still life, wide 16:9 banner for a Vietnamese consumer food traceability app. A shallow weathered wooden crate of freshly harvested green and golden mangoes with a few natural leaves on a simple pale warm limestone table, softly out-of-focus green orchard foliage beyond. Asymmetrical relaxed composition with fruit concentrated on the right and quiet natural blank space on the left. Daylight through leaves, natural imperfections, tactile wood grain and fruit skin, restrained warm ivory and deep green palette, clean real camera agricultural magazine photography. No text, no logos, no badges, no QR codes, no people, no watermark, no artificial 3D or glossy CGI."
+    },
+    {
+      "key": "story-inspection",
+      "file": "public/images/farmchain/story-inspection.webp",
+      "original": ".qa-artifacts/generated-originals/story-inspection.png",
+      "transparent": false,
+      "prompt": "Use case: photorealistic-natural. Asset type: editorial photographic chapter illustration in a Vietnamese agricultural traceability website FarmChain. A close, candid documentary photograph of produce quality inspection in a modest clean mango packing house: one adult inspector wearing a simple pale sage work coat and white disposable gloves, face out of frame, carefully examining one golden-green mango near a stainless steel table. A plain clipboard with an unprinted neutral white sheet and a pen lies nearby; a few natural imperfect mangoes and gray produce crates softly out of focus. Subject and hands centered so the image can be cropped both 4:3 and near-square. Wide 16:9 composition. Natural window light, realistic skin and glove texture, believable anatomy and ordinary equipment, forest-green and warm ivory palette, subtle grain, restrained agricultural magazine photography. The image illustrates the process, not proof of approval. No readable writing, no text, no logo, no certification seal, no QR code, no UI or watermark."
+    },
+    {
+      "key": "story-customer",
+      "file": "public/images/farmchain/story-customer.webp",
+      "original": ".qa-artifacts/generated-originals/story-customer.png",
+      "transparent": false,
+      "prompt": "Use case: photorealistic-natural. Asset type: editorial photographic final chapter illustration in Vietnamese agricultural traceability website FarmChain. Close candid photograph of the hands of an adult shopper in a simple cream cotton shirt holding one ordinary smartphone while standing at a small fresh-produce counter. Ripe green and golden mangoes with a few leaves in a weathered wooden crate on the counter. Smartphone screen angled naturally away from the camera, showing only a softly unfocused white and muted green product-information layout with one small fruit photo; no legible text, no scannable QR, no invented logos or approval symbols. Focus on the human action of reading product origins, not on an advertising phone mockup. Person's face not visible. Hands and phone centered for both 4:3 and near-square crops, wide 16:9 composition. Realistic daylight, tactile skin, plausible fingers, natural fruit imperfections, gentle green and ivory palette matching orchard and packing-house documentary photography. No text, no watermark, no futuristic visual effects."
+    }
+  ],
+  "usage": "Photos are illustrative interface assets, not evidence or product passport data. The decorative QR icon is not a functional label."
+}

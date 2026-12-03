@@ -4,6 +4,7 @@ import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { ScrollProgress } from "@/components/page-motion";
 import { dashboardText, localizedRoleLabel, useDashboardPreferences } from "@/components/dashboard/dashboard-preferences";
 import type { Account } from "@/lib/api";
+import { BrandLogo } from "@/components/brand-logo";
 
 type TopbarProps = {
   user: Account;
@@ -22,7 +23,7 @@ export function Topbar({ user, searchQuery, searchable, menuOpen, refreshing, on
   return (
     <header className="workspace-topbar sticky top-0 z-30 border-b border-farm-200/80 bg-white/90 backdrop-blur-xl">
       <div className="mx-auto flex min-h-[76px] max-w-[1500px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <button
+        {user.role !== "FARMER" && <button
           id="workspace-menu-trigger"
           type="button"
           onClick={onMenuClick}
@@ -32,12 +33,12 @@ export function Topbar({ user, searchQuery, searchable, menuOpen, refreshing, on
           className="grid size-11 shrink-0 place-items-center rounded-xl border border-farm-200 bg-farm-50 text-farm-900 shadow-sm hover:border-farm-300 hover:bg-farm-100"
         >
           {menuOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
-        </button>
+        </button>}
 
-        <div className="min-w-0">
+        {user.role === "FARMER" ? <BrandLogo/> : <div className="min-w-0">
           <p className="truncate text-sm font-black text-farm-950">{localizedRoleLabel(locale, user.role)}</p>
           <p className="hidden truncate text-xs text-slate-500 sm:block">{user.organization}</p>
-        </div>
+        </div>}
 
         <div className="min-w-0 flex-1" />
         {searchable && (
