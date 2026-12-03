@@ -1,0 +1,1 @@
+{"private":true,"scripts":{"compile":"node compile.cjs","local":"node local.cjs","test:postgres":"node ../tests/postgres.mjs"},"devDependencies":{"solc":"0.8.30","ganache":"7.9.2","@electric-sql/pglite":"0.3.14"}}

@@ -1,0 +1,14 @@
+backend/.venv
+backend/blockchain/node_modules
+backend/tests
+backend/uploads
+backend/backups
+backend/*.db
+**/__pycache__
+**/.pytest_cache
+.codex-*.log
+design
+rive
+out
+.env
+.env.local

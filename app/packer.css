@@ -1,0 +1,120 @@
+.packer-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.packer-input-list {
+  border: 1px solid #d6e0da;
+  border-radius: 4px;
+  margin: 12px 0;
+}
+.packer-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border-bottom: 1px solid #e0e7e1;
+}
+.packer-input-row > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 200px;
+}
+.packer-input-row small {
+  display: block;
+  color: #61756a;
+  margin: 4px 0;
+}
+.packer-input-row > .farm-field {
+  max-width: 200px;
+}
+.farmer-workspace .packer-input-list input[type="checkbox"],
+.farmer-workspace .packer-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex-shrink: 0;
+  accent-color: #176543;
+}
+.packer-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0;
+}
+.packer-output {
+  border: 1px solid #c8d7cc;
+  border-radius: 4px;
+  padding: 14px;
+  margin: 18px 0;
+}
+.packer-output legend {
+  padding: 0 7px;
+  font-weight: 650;
+}
+.packer-subsection {
+  border-top: 1px solid #d7e0d9;
+  padding-top: 18px;
+  margin-top: 20px;
+}
+.packer-subsection details {
+  padding: 12px 0;
+  border-bottom: 1px solid #e1e8e3;
+}
+.packer-subsection summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.packer-detail .farm-code {
+  overflow-wrap: anywhere;
+}
+.packer-print-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 18px;
+  background: white;
+  color: #101810;
+  margin: 12px 0;
+}
+.packer-print-label > div {
+  min-width: 120px;
+  max-width: 350px;
+}
+.packer-print-label img {
+  width: 180px;
+  height: 180px;
+}
+.packer-workspace .farm-badge.qa_supplement,
+.packer-workspace .farm-badge.qa_retest_pending {
+  background: #fff1d8;
+  color: #8a5d14;
+}
+.packer-workspace .farm-badge.recalled,
+.packer-workspace .farm-badge.quarantined {
+  background: #fce8e5;
+  color: #a33528;
+}
+@media print {
+  body:has(.packer-print-label) * {
+    visibility: hidden;
+  }
+  body:has(.packer-print-label) .packer-print-label,
+  body:has(.packer-print-label) .packer-print-label * {
+    visibility: visible;
+  }
+  body:has(.packer-print-label) .packer-print-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    max-width: 100%;
+    border: 1px solid black;
+  }
+  .packer-print-label .farm-code {
+    overflow-wrap: anywhere;
+  }
+}

@@ -1,0 +1,3 @@
+-r requirements.txt
+# Local EVM tests use backend/blockchain's pinned Ganache process.
+ruff>=0.14,<1

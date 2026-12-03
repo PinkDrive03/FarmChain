@@ -1,0 +1,117 @@
+{
+  "compiler": "0.8.30+commit.73712a01.Emscripten.clang",
+  "abi": [
+    {
+      "inputs": [],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "eventId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "entityId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "dataHash",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "eventType",
+          "type": "bytes32"
+        }
+      ],
+      "name": "Anchored",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "eventId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "entityId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "dataHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "eventType",
+          "type": "bytes32"
+        }
+      ],
+      "name": "anchor",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "eventId",
+          "type": "bytes32"
+        }
+      ],
+      "name": "getEvidence",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x60a0604052348015600f57600080fd5b50336080526080516103866100356000396000818160c6015261012001526103866000f3fe608060405234801561001057600080fd5b50600436106100415760003560e01c80634a7221a0146100465780638da5cb5b146100c1578063fe552aeb14610100575b600080fd5b61009c610054366004610305565b60009081526020818152604091829020825160808101845281548082526001830154938201849052600283015494820185905260039092015460609091018190529093919291565b6040805194855260208501939093529183015260608201526080015b60405180910390f35b6100e87f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b0390911681526020016100b8565b61011361010e36600461031e565b610115565b005b336001600160a01b037f000000000000000000000000000000000000000000000000000000000000000016146101885760405162461bcd60e51b81526020600482015260136024820152722ab730baba3437b934bd32b2103bb934ba32b960691b60448201526064015b60405180910390fd5b831580159061019657508115155b6101d55760405162461bcd60e51b815260206004820152601060248201526f115b5c1d1e4818dbdb5b5a5d1b595b9d60821b604482015260640161017f565b6000848152602081905260409020600301541561027b5760008481526020819052604090206001015482148015610219575060008481526020819052604090205483145b8015610235575060008481526020819052604090206002015481145b6102765760405162461bcd60e51b8152602060048201526012602482015271496d6d757461626c652065766964656e636560701b604482015260640161017f565b6102ff565b604080516080810182528481526020808201858152828401858152426060850190815260008a81528085528690209451855591516001850155516002840155516003909201919091558151848152908101839052849186917f83e688165d3cab369363013234b4814124ab3960b54efae62ca742b4bb9adcd2910160405180910390a35b50505050565b60006020828403121561031757600080fd5b5035919050565b6000806000806080858703121561033457600080fd5b505082359460208401359450604084013593606001359250905056fea2646970667358221220a6ddd745504ead910f6eac39ac709504322f3236f755a832e8ff1281fc4eb9f964736f6c634300081e0033"
+}

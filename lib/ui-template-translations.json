@@ -1,0 +1,246 @@
+[
+  {
+    "vi": "Đã tạo lô {0}.",
+    "en": "Lot {0} created."
+  },
+  {
+    "vi": "{0} lô {1} thành công.",
+    "en": "{0} lot {1} successfully."
+  },
+  {
+    "vi": "Lịch tháng {0}",
+    "en": "Calendar for {0}"
+  },
+  {
+    "vi": "{0}, {1} công việc",
+    "en": "{0}, {1} tasks"
+  },
+  {
+    "vi": "Công việc ngày {0}",
+    "en": "Tasks for {0}"
+  },
+  {
+    "vi": "{0} kg / {1} đợt",
+    "en": "{0} kg / {1} harvests"
+  },
+  {
+    "vi": "Đã lưu {0}{1}.",
+    "en": "Saved {0}{1}."
+  },
+  {
+    "vi": "Đã tạo lô {0}. Mùa vụ vẫn hoạt động để ghi nhận các đợt thu hoạch tiếp theo.",
+    "en": "Lot {0} created. The season remains active for further harvests."
+  },
+  {
+    "vi": "Hồ sơ đã lưu, nhưng ảnh chưa tải được: {0}. Mở hồ sơ để bổ sung, không tạo lại hoạt động.",
+    "en": "Dossier saved, but these photos failed to upload: {0}. Open the dossier to add them; do not create the activity again."
+  },
+  {
+    "vi": "Diện tích thực tế (ha) * · tối đa {0}",
+    "en": "Actual area (ha) * · maximum {0}"
+  },
+  {
+    "vi": "Chọn vùng trồng {0}",
+    "en": "Select growing area {0}"
+  },
+  {
+    "vi": "Kéo đỉnh {0}",
+    "en": "Drag vertex {0}"
+  },
+  {
+    "vi": "Chi tiết lô {0}",
+    "en": "Lot details {0}"
+  },
+  {
+    "vi": "Hồ sơ lô {0}",
+    "en": "Lot dossier {0}"
+  },
+  {
+    "vi": "QR truy xuất {0}",
+    "en": "Traceability QR {0}"
+  },
+  {
+    "vi": "Lượng dùng {0} (kg) *",
+    "en": "Amount used from {0} (kg) *"
+  },
+  {
+    "vi": "{0} đơn vị × {1} kg",
+    "en": "{0} units × {1} kg"
+  },
+  {
+    "vi": "Hạn dùng {0}",
+    "en": "Expiry {0}"
+  },
+  {
+    "vi": "· Đính chính {0}",
+    "en": "· Amendment {0}"
+  },
+  {
+    "vi": "Đánh giá cảnh báo {0}",
+    "en": "Assess alert {0}"
+  },
+  {
+    "vi": "Lý do đánh giá {0}",
+    "en": "Assessment reason for {0}"
+  },
+  {
+    "vi": "Hồ sơ QA {0}",
+    "en": "QA dossier {0}"
+  },
+  {
+    "vi": "Mã mẫu {0} *",
+    "en": "Sample code {0} *"
+  },
+  {
+    "vi": "Ngày lấy mẫu {0} *",
+    "en": "Sampling date {0} *"
+  },
+  {
+    "vi": "Kết quả thực tế {0} · {1}",
+    "en": "Actual result {0} · {1}"
+  },
+  {
+    "vi": "Phương pháp {0} · {1}",
+    "en": "Method {0} · {1}"
+  },
+  {
+    "vi": "Ngưỡng / tiêu chuẩn {0} · {1}",
+    "en": "Threshold / standard {0} · {1}"
+  },
+  {
+    "vi": "Đơn vị đo {0} · {1}",
+    "en": "Unit {0} · {1}"
+  },
+  {
+    "vi": "Đánh giá {0} · {1}",
+    "en": "Assessment {0} · {1}"
+  },
+  {
+    "vi": "Tham chiếu {0} · {1}",
+    "en": "Reference {0} · {1}"
+  },
+  {
+    "vi": "Nhận xét {0} · {1}",
+    "en": "Comments {0} · {1}"
+  },
+  {
+    "vi": "Nội dung chỉ tiêu {0} *",
+    "en": "Criterion {0} description *"
+  },
+  {
+    "vi": "Loại kiểm tra {0}",
+    "en": "Test type {0}"
+  },
+  {
+    "vi": "Phương pháp {0}{1}",
+    "en": "Method {0}{1}"
+  },
+  {
+    "vi": "Ngưỡng theo tài liệu {0}{1}",
+    "en": "Documented threshold {0}{1}"
+  },
+  {
+    "vi": "Đơn vị đo {0}{1}",
+    "en": "Unit {0}{1}"
+  },
+  {
+    "vi": "Tham chiếu cụ thể {0}",
+    "en": "Specific reference {0}"
+  },
+  {
+    "vi": "Polygon vùng trồng {0}",
+    "en": "Growing area polygon {0}"
+  },
+  {
+    "vi": "Truy vết lô {0}",
+    "en": "Trace lot {0}"
+  },
+  {
+    "vi": "{0} đơn vị · {1}",
+    "en": "{0} units · {1}"
+  },
+  {
+    "vi": "Bạn có {0} lô đang canh tác.",
+    "en": "You have {0} lots under cultivation."
+  },
+  {
+    "vi": "{0} lô đang cần tiếp nhận hoặc đóng gói.",
+    "en": "{0} lots await receiving or packaging."
+  },
+  {
+    "vi": "{0} hồ sơ đang chờ duyệt.",
+    "en": "{0} dossiers await review."
+  },
+  {
+    "vi": "{0} sản phẩm đã đủ điều kiện công khai.",
+    "en": "{0} products are eligible for public traceability."
+  },
+  {
+    "vi": "Hệ thống đang theo dõi {0} lô nông sản.",
+    "en": "The system is monitoring {0} produce lots."
+  },
+  {
+    "vi": "Khối lượng đóng gói (kg) · tối đa {0} kg",
+    "en": "Packaged weight (kg) · maximum {0} kg"
+  },
+  {
+    "vi": "Mầm Mơ {0}",
+    "en": "Mầm Mơ {0}"
+  },
+  {
+    "vi": "Đổi lời thoại của Mầm Mơ, {0}",
+    "en": "Change Mầm Mơ's message, {0}"
+  },
+  {
+    "vi": "Hình ảnh công khai của {0}",
+    "en": "Public image of {0}"
+  },
+  {
+    "vi": "Giao dịch: {0}",
+    "en": "Transaction: {0}"
+  },
+  {
+    "vi": "{0} × {1} kg",
+    "en": "{0} × {1} kg"
+  },
+  {
+    "vi": "· Kết thúc {0}",
+    "en": "· Ends {0}"
+  },
+  {
+    "vi": "Mã QR truy xuất lô {0}",
+    "en": "Traceability QR for lot {0}"
+  },
+  {
+    "vi": "{0}: {1}",
+    "en": "{0}: {1}"
+  },
+  {
+    "vi": "Có {0} công việc đã quá giờ theo lịch bạn thiết lập.",
+    "en": "{0} tasks are overdue according to your schedule."
+  },
+  {
+    "vi": "Có lô thu hoạch trước mốc cách ly {0}. Nguồn do người ghi cung cấp: {1}",
+    "en": "Some lots were harvested before the withdrawal date {0}. Reference supplied by the recorder: {1}"
+  },
+  {
+    "vi": "Hao hụt xử lý vượt ngưỡng rà soát vận hành {0}%; đối chiếu biên bản.",
+    "en": "Processing loss exceeds the operational review threshold of {0}%; reconcile the records."
+  },
+  {
+    "vi": "Chênh lệch tiếp nhận {0}% theo phiếu nhập; vượt ngưỡng rà soát {1}%; cần đối chiếu lý do, chưa kết luận gian lận.",
+    "en": "Receiving discrepancy is {0}%, above the {1}% review threshold. Reconcile the reason; this is not a fraud finding."
+  },
+  {
+    "vi": "Chênh lệch tiếp nhận {0}% theo phiếu nhập; trong ngưỡng rà soát {1}%; cần đối chiếu lý do, chưa kết luận gian lận.",
+    "en": "Receiving discrepancy is {0}%, within the {1}% review threshold. Reconcile the reason; this is not a fraud finding."
+  },
+  {
+    "vi": "Chênh lệch tiếp nhận {0}% theo phiếu nhập; {1} ngưỡng rà soát {2}%; cần đối chiếu lý do, chưa kết luận gian lận.",
+    "en": "Receiving difference: {0}% on the receipt; {1} the {2}% review threshold. Check the reason; this is not a finding of fraud."
+  },
+  {
+    "vi": "{0} cảnh báo theo quy tắc, điểm {1}/100.",
+    "en": "{0} rule-based alerts, score {1}/100."
+  }
+]

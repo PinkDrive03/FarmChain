@@ -1,0 +1,131 @@
+<Rive version="1" kind="fragment">
+    <ImageAsset file="../../public/mascots/01_chao_mung.png" name="welcome" id="0:201"/>
+    <ImageAsset file="../../public/mascots/09_tro_ly_tu_duy.png" name="thinking" id="0:202"/>
+    <ImageAsset file="../../public/mascots/07_hoan_thanh.png" name="success" id="0:203"/>
+    <ImageAsset file="../../public/mascots/08_nhac_nho.png" name="warning" id="0:204"/>
+
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="500" height="500" name="FarmChain Mascot" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+
+        <Solo activeComponentId="0:101" x="250" y="250" name="Mascot poses" id="0:100">
+            <Image assetId="0:201" scaleX="0.36" scaleY="0.36" name="Welcome pose" id="0:101"/>
+            <Image assetId="0:202" scaleX="0.36" scaleY="0.36" name="Thinking pose" id="0:102"/>
+            <Image assetId="0:203" scaleX="0.36" scaleY="0.36" name="Success pose" id="0:103"/>
+            <Image assetId="0:204" scaleX="0.36" scaleY="0.36" name="Warning pose" id="0:104"/>
+        </Solo>
+
+        <StateMachine name="Mascot State Machine" id="0:7">
+            <StateMachineNumber value="0" name="state" id="0:40"/>
+            <StateMachineLayer name="Mascot states" id="0:8">
+                <AnyState x="40" y="-160" id="0:9">
+                    <StateTransition stateToId="0:12" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="0"/></StateTransition>
+                    <StateTransition stateToId="0:13" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="1"/></StateTransition>
+                    <StateTransition stateToId="0:14" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="2"/></StateTransition>
+                    <StateTransition stateToId="0:15" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="3"/></StateTransition>
+                    <StateTransition stateToId="0:16" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="4"/></StateTransition>
+                    <StateTransition stateToId="0:17" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="5"/></StateTransition>
+                    <StateTransition stateToId="0:18" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="6"/></StateTransition>
+                    <StateTransition stateToId="0:19" duration="80"><TransitionNumberCondition inputId="0:40" opValue="equal" value="7"/></StateTransition>
+                </AnyState>
+                <ExitState x="1160" y="-160" id="0:10"/>
+                <EntryState x="40" y="40" id="0:11"><StateTransition stateToId="0:12"/></EntryState>
+                <AnimationState x="180" y="40" animationId="0:20" reset="true" id="0:12"/>
+                <AnimationState x="320" y="40" animationId="0:21" reset="true" id="0:13"/>
+                <AnimationState x="460" y="40" animationId="0:22" reset="true" id="0:14"/>
+                <AnimationState x="600" y="40" animationId="0:23" reset="true" id="0:15"/>
+                <AnimationState x="740" y="40" animationId="0:24" reset="true" id="0:16"/>
+                <AnimationState x="880" y="40" animationId="0:25" reset="true" id="0:17"/>
+                <AnimationState x="1020" y="40" animationId="0:26" reset="true" id="0:18"/>
+                <AnimationState x="1160" y="40" animationId="0:27" reset="true" id="0:19"/>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="180" name="idle" id="0:20">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:101" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="250" frame="180"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="244" frame="90"/><KeyFrameDouble value="250" frame="180"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="-0.014" frame="0"/><KeyFrameDouble value="0.014" frame="90"/><KeyFrameDouble value="-0.014" frame="180"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1" frame="180"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1" frame="180"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="100" name="wave" id="0:21">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:101" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="250" frame="100"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="245" frame="35"/><KeyFrameDouble value="250" frame="100"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.07" frame="14"/><KeyFrameDouble value="0.087" frame="28"/><KeyFrameDouble value="-0.052" frame="42"/><KeyFrameDouble value="0.052" frame="56"/><KeyFrameDouble value="0" frame="76"/><KeyFrameDouble value="0" frame="100"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1" frame="100"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1" frame="100"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="48" name="speak" id="0:22">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:101" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="250" frame="48"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="247" frame="12"/><KeyFrameDouble value="250" frame="24"/><KeyFrameDouble value="248" frame="36"/><KeyFrameDouble value="250" frame="48"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.017" frame="12"/><KeyFrameDouble value="0.017" frame="24"/><KeyFrameDouble value="0" frame="48"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.015" frame="12"/><KeyFrameDouble value="1" frame="24"/><KeyFrameDouble value="1.01" frame="36"/><KeyFrameDouble value="1" frame="48"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="0.985" frame="12"/><KeyFrameDouble value="1" frame="24"/><KeyFrameDouble value="0.99" frame="36"/><KeyFrameDouble value="1" frame="48"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="132" name="thinking" id="0:23">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:102" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="250" frame="132"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="246" frame="66"/><KeyFrameDouble value="250" frame="132"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.044" frame="66"/><KeyFrameDouble value="0" frame="132"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.015" frame="66"/><KeyFrameDouble value="1" frame="132"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.015" frame="66"/><KeyFrameDouble value="1" frame="132"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="72" name="excited" id="0:24">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:103" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="250" frame="72"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="234" frame="18"/><KeyFrameDouble value="250" frame="36"/><KeyFrameDouble value="241" frame="52"/><KeyFrameDouble value="250" frame="72"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.052" frame="18"/><KeyFrameDouble value="0.052" frame="36"/><KeyFrameDouble value="0" frame="72"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.04" frame="18"/><KeyFrameDouble value="0.99" frame="36"/><KeyFrameDouble value="1.02" frame="52"/><KeyFrameDouble value="1" frame="72"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.04" frame="18"/><KeyFrameDouble value="0.99" frame="36"/><KeyFrameDouble value="1.02" frame="52"/><KeyFrameDouble value="1" frame="72"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="90" name="success" id="0:25">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:103" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="250" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="240" frame="30"/><KeyFrameDouble value="250" frame="60"/><KeyFrameDouble value="250" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="0.035" frame="30"/><KeyFrameDouble value="0" frame="60"/><KeyFrameDouble value="0" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.055" frame="30"/><KeyFrameDouble value="1" frame="60"/><KeyFrameDouble value="1" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1.055" frame="30"/><KeyFrameDouble value="1" frame="60"/><KeyFrameDouble value="1" frame="90"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="90" name="warning" id="0:26">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:104" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="246" frame="12"/><KeyFrameDouble value="254" frame="24"/><KeyFrameDouble value="248" frame="36"/><KeyFrameDouble value="252" frame="48"/><KeyFrameDouble value="250" frame="60"/><KeyFrameDouble value="250" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="247" frame="30"/><KeyFrameDouble value="250" frame="60"/><KeyFrameDouble value="250" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.017" frame="24"/><KeyFrameDouble value="0.017" frame="48"/><KeyFrameDouble value="0" frame="60"/><KeyFrameDouble value="0" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1" frame="90"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="1" frame="90"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+
+        <LinearAnimation loopValue="loop" fps="60" duration="80" name="error" id="0:27">
+            <KeyedObject objectId="0:100">
+                <KeyedProperty propertyKey="296"><KeyFrameId value="0:104" frame="0"/></KeyedProperty>
+                <KeyedProperty propertyKey="13"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="242" frame="8"/><KeyFrameDouble value="258" frame="16"/><KeyFrameDouble value="244" frame="24"/><KeyFrameDouble value="256" frame="32"/><KeyFrameDouble value="247" frame="40"/><KeyFrameDouble value="253" frame="48"/><KeyFrameDouble value="250" frame="56"/><KeyFrameDouble value="250" frame="80"/></KeyedProperty>
+                <KeyedProperty propertyKey="14"><KeyFrameDouble value="250" frame="0"/><KeyFrameDouble value="250" frame="80"/></KeyedProperty>
+                <KeyedProperty propertyKey="15"><KeyFrameDouble value="0" frame="0"/><KeyFrameDouble value="-0.035" frame="16"/><KeyFrameDouble value="0.035" frame="32"/><KeyFrameDouble value="0" frame="56"/><KeyFrameDouble value="0" frame="80"/></KeyedProperty>
+                <KeyedProperty propertyKey="16"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="0.985" frame="24"/><KeyFrameDouble value="1" frame="48"/><KeyFrameDouble value="1" frame="80"/></KeyedProperty>
+                <KeyedProperty propertyKey="17"><KeyFrameDouble value="1" frame="0"/><KeyFrameDouble value="0.985" frame="24"/><KeyFrameDouble value="1" frame="48"/><KeyFrameDouble value="1" frame="80"/></KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>

@@ -1,0 +1,16 @@
+export type PublicArea={code:string;name:string;provinceCode:string|null;province:string|null;organization:string;crop:string;areaHectares:number;boundaryGeojson:GeoJSON.Polygon|null};
+export type Passport={genealogy:{nodes:PublicHarvest[]};code:string;name:string;crop:string;status:string;statusLabel:string;checkedAt:string;harvestDate:string;packagedAt:string|null;packaging:{specification:string;expiry_date:string|null}|null;growingAreas:PublicArea[];growingSeasons:{id:string;areaId:string;name:string;startDate:string;endDate:string|null}[];documents:{id:string;type:string;mimeType:string;url:string}[];cultivationLogs:{id:string;activity:string;detail:string;occurredAt:string;actor:string}[];timeline:{id:string;type:string;title:string;actor:string;occurredAt:string;verificationStatus:string}[];qa:{decision:string|null;reason:string|null;reviewedAt:string|null};certificates:{number:string;type:string;kind:string;issuer:string;scope:string|null;validFrom:string|null;validTo:string|null;isCurrentlyValid:boolean}[];recall:{active:boolean;message:string|null;status:string};blockchain:{status:string;label:string;scope:string;integrated:boolean;events:{eventId:string;type:string;status:string;txHash:string|null;blockNumber:number|null;chainId:number|null}[]};traceUrl:string;qrUrl:string};
+export type PublicHarvest={code:string;areaId:string;harvestDate:string;isHarvest:boolean};
+export class ConsumerError extends Error{constructor(message:string,public status:number){super(message);}}
+export async function consumerApi<T>(path:string,init?:RequestInit):Promise<T>{const r=await fetch(`/api/consumer${path}`,{...init,cache:"no-store",credentials:"include",headers:{"Content-Type":"application/json","Accept-Language":typeof document!=="undefined"?document.documentElement.lang||"vi":"vi",...init?.headers}});if(!r.ok){const b=await r.json().catch(()=>({}));throw new ConsumerError(typeof b.detail==="string"?b.detail:"Không tải được dữ liệu. Hãy thử lại.",r.status);}return r.json();}
+export function traceCode(value:string){
+ let code=value.trim();
+ if(/^https?:\/\//i.test(code)){const url=new URL(code);const match=url.pathname.match(/^\/trace\/([A-Za-z0-9_-]{1,96})\/?$/);if(!match)throw Error("QR không chứa đường dẫn truy xuất FarmChain.");code=match[1];}
+ if(!/^[A-Za-z0-9][A-Za-z0-9_-]{2,95}$/.test(code))throw Error("Mã không hợp lệ. Nhập mã lô in trên tem hoặc quét QR FarmChain.");
+ return code.toUpperCase();
+}
+export const verificationLabel=(status:string)=>status==="CONFIRMED"?"Bằng chứng đã xác minh":status==="VERIFICATION_FAILED"||status==="TRANSACTION_FAILED"?"Xác minh chưa thành công":["PENDING","SUBMITTED","CONFIRMING"].includes(status)?"Đang chờ xác nhận":"Chưa có xác nhận Blockchain";
+export function publicFile(path:string){return `/api/consumer${path.replace(/^\/api/,"")}`;}
+export const dateText=(value:string|null|undefined,locale:"vi"|"en"="vi")=>value?new Date(value.length===10?value+"T00:00:00+07:00":/[Zz]|[+-]\d\d:\d\d$/.test(value)?value:value+"Z").toLocaleDateString(locale==="en"?"en-GB":"vi-VN",{timeZone:"Asia/Ho_Chi_Minh"}):locale==="en"?"Not public":"Chưa công khai";
+
+export const dateTimeText=(value:string,locale:"vi"|"en"="vi")=>new Date(/[Zz]|[+-]\d\d:\d\d$/.test(value)?value:value+"Z").toLocaleString(locale==="en"?"en-GB":"vi-VN",{timeZone:"Asia/Ho_Chi_Minh"});

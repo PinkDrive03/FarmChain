@@ -1,0 +1,117 @@
+export type Role = "FARMER" | "PACKER" | "QA" | "ADMIN" | "CUSTOMER";
+
+export type Account = {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  roleLabel: string;
+  avatar: string;
+  organization: string;
+  demoPassword?: string;
+};
+
+export type Lot = {
+  kind?: string;
+  custodianOrgId?:string|null;
+  qaOrgId?:string|null;
+  id: string;
+  code: string;
+  name: string;
+  crop: string;
+  area: string;
+  quantityKg: number;
+  receivedKg: number | null;
+  packagedKg: number | null;
+  harvestDate: string;
+  status: string;
+  statusLabel: string;
+  version: number;
+  updatedAt: string;
+};
+
+export type DashboardData = {
+  user: Account;
+  capabilities: string[];
+  demoSwitcher: boolean;
+  stats: Array<{ label: string; value: string; unit: string; hint: string; tone: "emerald" | "lime" | "teal" | "amber" }>;
+  lots: Lot[];
+  activities: Array<{ id: string; title: string; action: string; time: string }>;
+  growingAreas: GrowingArea[];
+  cultivationLogs: CultivationEntry[];
+  serverTime: string;
+};
+
+export type AreaSeason = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string | null;
+  status: string;
+};
+
+export type GrowingArea = {
+  id: string;
+  code: string;
+  name: string;
+  cropTypeId: string;
+  crop: string;
+  areaHectares: number;
+  areaSquareMeters: number;
+  boundaryGeojson: GeoJSON.Polygon | null;
+  provinceCode?: string | null;
+  commune?: string | null;
+  version?: number;
+  status: string;
+  organization: string;
+  canEdit: boolean;
+  seasons: AreaSeason[];
+};
+
+export type CultivationEntry = {
+  id: string;
+  areaId: string;
+  activity: string;
+  detail: string;
+  occurredAt: string;
+  locked: boolean;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept-Language": typeof document !== "undefined" ? document.documentElement.lang || "vi" : "vi",
+      ...init?.headers,
+    },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({ detail: "Không thể kết nối máy chủ." }));
+    const detail = Array.isArray(body.detail) ? body.detail.map((item: {loc?: (string | number)[]; msg?: string}) => `${item.loc?.slice(1).join(".") ?? "Dữ liệu"}: ${item.msg ?? "không hợp lệ"}`).join("; ") : body.detail;
+    throw new ApiError(typeof detail === "string" ? detail : "Có lỗi xảy ra.", response.status);
+  }
+  return response.json() as Promise<T>;
+}
+
+export function formatDateTime(value: string, locale: "vi"|"en" = "vi") {
+  const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(timestamp));
+}
+

@@ -1,0 +1,33 @@
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: farmchain
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-MySQL}
+    ports:
+      - "3306:3306"
+    volumes:
+      - farmchain_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    environment:
+      FARMCHAIN_ENV: demo
+      FARMCHAIN_DEMO_MODE: "true"
+      FARMCHAIN_FRONTEND_ORIGIN: http://localhost:3000
+      FARMCHAIN_DATABASE_URL: mysql+pymysql://root:${MYSQL_ROOT_PASSWORD:-MySQL}@db:3306/farmchain?charset=utf8mb4
+      FARMCHAIN_PUBLIC_BASE_URL: http://localhost:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  farmchain_db:
+

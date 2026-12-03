@@ -1,0 +1,177 @@
+.qa-workspace .qa-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #bfcfc4;
+  gap: 4px;
+  margin: 18px 0;
+}
+.qa-tabs a {
+  padding: 10px 12px;
+  border-bottom: 3px solid transparent;
+  font-size: 14px;
+}
+.qa-tabs a[aria-current="page"] {
+  border-color: #236441;
+  font-weight: 700;
+  background: #edf5ef;
+}
+.qa-workspace .farm-panel {
+  border-radius: 4px;
+  box-shadow: none;
+  background-image: none;
+}
+.qa-workspace .farm-metrics > div {
+  border-radius: 2px;
+}
+.qa-report {
+  border-top: 1px solid #d6e0da;
+  padding: 18px 0;
+  overflow-wrap: anywhere;
+}
+.qa-report summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.qa-graph {
+  overflow: auto;
+  border: 1px solid #d6e0da;
+  margin: 14px 0;
+  min-height: 180px;
+  background: var(--qa-graph-bg, #f8faf9);
+}
+.qa-graph svg {
+  display: block;
+  min-width: 100%;
+}
+.qa-graph g[role="button"] {
+  cursor: pointer;
+  outline-offset: 3px;
+}
+.qa-graph .qa-node {
+  fill: #fff;
+  stroke: #7a9986;
+  stroke-width: 1.5;
+}
+.qa-graph .qa-node.danger {
+  fill: #fff1ee;
+  stroke: #b73b29;
+}
+.qa-graph .qa-node.selected {
+  fill: #e5f2e8;
+  stroke: #1e633d;
+  stroke-width: 3;
+}
+.qa-graph text {
+  fill: #183d29;
+  font-size: 12px;
+}
+.qa-graph .qa-edge {
+  fill: none;
+  stroke: #7d9586;
+  stroke-width: 1.5;
+}
+.qa-polygon {
+  border: 1px solid #d6e0da;
+  width: 100%;
+  max-width: 600px;
+  height: 220px;
+  background: #f3f7f4;
+}
+.qa-polygon path {
+  fill: #67a97b55;
+  stroke: #216641;
+  stroke-width: 2;
+  fill-rule: evenodd;
+}
+.qa-sample {
+  border: 1px solid #c7d6cb;
+  margin: 18px 0;
+  padding: 16px;
+}
+.qa-sample legend {
+  padding: 0 8px;
+  font-weight: 650;
+}
+.qa-criterion {
+  border-top: 1px solid #dbe4dd;
+  padding: 15px 0;
+  margin-top: 14px;
+}
+.qa-criterion h4 {
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+.qa-evidence-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.qa-evidence-options label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.qa-workspace input[type="checkbox"],
+.qa-form input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  accent-color: #1e633d;
+}
+[role="dialog"]:has(.qa-form) > div:last-child {
+  border-radius: 4px;
+  max-width: 850px;
+}
+.qa-form {
+  color: #163b29;
+}
+.qa-form .farm-button {
+  border-radius: 4px;
+}
+.qa-fact {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.qa-print-heading {
+  display: none;
+}
+@media print {
+  body:has(.qa-issued-report) * {
+    visibility: hidden;
+  }
+  body:has(.qa-issued-report) .qa-issued-report,
+  body:has(.qa-issued-report) .qa-issued-report * {
+    visibility: visible;
+  }
+  .qa-issued-report {
+    position: absolute;
+    inset: 0;
+    background: white;
+    color: black;
+    padding: 20px;
+  }
+  .qa-issued-report button,
+  .qa-issued-report a {
+    display: none;
+  }
+  .qa-print-heading {
+    display: block;
+  }
+}
+html[data-mode="dark"] .qa-tabs a[aria-current="page"] {
+  background: #244833;
+}
+html[data-mode="dark"] .qa-workspace {
+  --qa-graph-bg: #182c21;
+}
+html[data-mode="dark"] .qa-graph .qa-node {
+  fill: #244833;
+}
+html[data-mode="dark"] .qa-graph text {
+  fill: #e0eee4;
+}

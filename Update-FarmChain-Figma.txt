@@ -1,0 +1,6 @@
+Dùng Figma MCP generate_figma_design (Code to Canvas) để capture UI FarmChain đang chạy trên localhost vào trang Implemented Screens của file Figma Design hiện có:
+https://www.figma.com/design/S1iTKzKAUHyoviwRRLBS4S?node-id=0-1
+
+Phạm vi: trang chủ, đăng nhập, tra cứu và hồ sơ QR, các mục dashboard của cả 4 vai trò demo. Đăng nhập theo đúng vai trò và chỉ capture sau khi nội dung tải xong. Chạy frontend/backend dev nếu cần. Giữ source, dữ liệu nghiệp vụ và các frame Figma cũ. Thêm frame có layer chỉnh sửa được. Không dùng Figma Make, ZIP, code layer hay screenshot phẳng.
+
+Chờ Figma xác nhận từng capture rồi gửi link frame đã tạo và báo màn hình còn thiếu. Nếu generate_figma_design không khả dụng, báo nguyên nhân.
