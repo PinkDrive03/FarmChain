@@ -2,16 +2,16 @@
 import { useT } from "@/components/language-provider";
 import {useLanguage} from "@/components/language-provider";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence } from "motion/react";
-import { BrandMark } from "@/components/brand-logo";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceAssistant } from "@/components/mascot/workspace-assistant";
+import { GuidedOnboarding, resetFacilityOnboarding } from "@/components/onboarding/guided-onboarding";
+import { usePathname, useRouter } from "next/navigation";
+import { BrandMark } from "@/components/brand-logo";
+import { FarmFooter } from "@/components/farm-footer";
 import { FarmerNavigation } from "./farmer-navigation";
 import { Reveal } from "@/components/page-motion";
 import { LoginScreen } from "@/components/auth/login-screen";
-import { CreateLotModal, type CreateLotInput } from "@/components/dashboard/create-lot-modal";
-import { DashboardContext, type WorkflowAction } from "@/components/dashboard/dashboard-context";
+import { DashboardContext } from "@/components/dashboard/dashboard-context";
 import {
   DashboardPreferencesContext,
   type DashboardAccent,
@@ -20,17 +20,22 @@ import {
 } from "@/components/dashboard/dashboard-preferences";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
-import { WorkflowActionModal, type WorkflowFormInput } from "@/components/dashboard/workflow-action-modal";
-import { api, ApiError, type Account, type DashboardData, type Lot } from "@/lib/api";
-import { canViewPage, dashboardHref, dashboardPageFromPath, dashboardPages, loginPath, overviewPage } from "@/lib/rbac";
+import { api, ApiError, workspaceAccount, type Account, type DashboardData } from "@/lib/api";
+import { canViewPage, consolidatedHref, dashboardNext, dashboardDestination, dashboardHref, dashboardPageFromPath, dashboardPages, loginPath, overviewPage } from "@/lib/rbac";
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const uiText = useT();
   const pathname = usePathname();
   const router = useRouter();
-  const page = dashboardPageFromPath(pathname);
+  const routePage = dashboardPageFromPath(pathname);
+  const page = routePage;
+  const publicDemoLogin = process.env.NEXT_PUBLIC_FARMCHAIN_DEMO_LOGIN === "true";
   const [data, setData] = useState<DashboardData | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoUnavailable, setDemoUnavailable] = useState(false);
+  const [demoDisabled, setDemoDisabled] = useState(false);
+  const demoVersion = useRef(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const refreshRequest = useRef<AbortController | null>(null);
@@ -43,12 +48,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [accent, setAccent] = useState<DashboardAccent>("farm");
   const [appearance, setAppearance] = useState<DashboardAppearance>("light");
   const [preferencesReady, setPreferencesReady] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [workflow, setWorkflow] = useState<{ lot: Lot; action: WorkflowAction } | null>(null);
   const [search, setSearch] = useState({ path: "", value: "" });
-  const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [bootstrapError, setBootstrapError] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(()=>{
+    const menu=(event:Event)=>setSidebarMobileOpen(Boolean((event as CustomEvent).detail?.open));
+    window.addEventListener("farmchain:tour-menu",menu);
+    return()=>window.removeEventListener("farmchain:tour-menu",menu);
+  },[]);
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)");
@@ -73,7 +82,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       if (stored.appearance === "light" || stored.appearance === "dark") setAppearance(stored.appearance);
       if (typeof stored.sidebarOpen === "boolean") setSidebarExpanded(stored.sidebarOpen);
     } catch {
-      window.localStorage.removeItem("farmchain-dashboard-preferences");
+      try { window.localStorage.removeItem("farmchain-dashboard-preferences"); } catch {}
     } finally {
       setPreferencesReady(true);
     }
@@ -83,15 +92,35 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     if (!preferencesReady) return;
     document.documentElement.lang = locale;
     document.documentElement.dataset.theme = accent;
-    document.documentElement.dataset.mode = data?.user.role === "FARMER" ? "light" : appearance;
-    window.localStorage.setItem("farmchain-dashboard-preferences", JSON.stringify({ locale, accent, appearance, sidebarOpen: sidebarExpanded }));
+    document.documentElement.dataset.mode = appearance;
+    try { window.localStorage.setItem("farmchain-dashboard-preferences", JSON.stringify({ locale, accent, appearance, sidebarOpen: sidebarExpanded })); } catch {}
   }, [accent, appearance, locale, preferencesReady, sidebarExpanded, data?.user.role]);
 
   const loadDashboard = useCallback(async (signal?: AbortSignal) => {
     const version = sessionVersion.current;
     const dashboard = await api<DashboardData>("/api/dashboard", { signal, cache: "no-store" });
-    if (!signal?.aborted && version === sessionVersion.current) setData(dashboard);
+    if (!signal?.aborted && version === sessionVersion.current) setData({...dashboard,user:workspaceAccount(dashboard.user)});
     return dashboard;
+  }, []);
+
+  const loadDemoAccounts = useCallback(async (signal?: AbortSignal) => {
+    const version = ++demoVersion.current;
+    setDemoLoading(true);
+    try {
+      const demo = await api<{ accounts: Account[] }>("/api/demo/accounts", {signal, cache:"no-store"});
+      if (signal?.aborted || version !== demoVersion.current) return;
+      setAccounts(demo.accounts);
+      setDemoUnavailable(false);
+      setDemoDisabled(false);
+    } catch (reason) {
+      if (signal?.aborted || version !== demoVersion.current) return;
+      const disabled = reason instanceof ApiError && [403,404].includes(reason.status);
+      setDemoDisabled(disabled);
+      setDemoUnavailable(!disabled);
+      if (disabled) setAccounts([]);
+    } finally {
+      if (!signal?.aborted && version === demoVersion.current) setDemoLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -99,17 +128,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     async function bootstrap() {
       setLoading(true);
       setError("");
-      const accountsRequest = api<{ accounts: Account[] }>("/api/demo/accounts", { signal: request.signal })
-        .then((demo) => { if (!request.signal.aborted) setAccounts(demo.accounts); })
-        .catch(() => {});
+      setBootstrapError("");
       try {
         await loadDashboard(request.signal);
       } catch (reason) {
         if (!request.signal.aborted && !(reason instanceof ApiError && reason.status === 401)) {
-          setError(reason instanceof Error ? reason.message : "Không thể tải Dashboard.");
+          setBootstrapError(reason instanceof Error ? reason.message : "Không thể tải Dashboard.");
         }
       } finally {
-        await accountsRequest;
         if (!request.signal.aborted) setLoading(false);
       }
     }
@@ -118,21 +144,44 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [loadDashboard]);
 
   useEffect(() => {
+    if (pathname !== loginPath || data) return;
+    const request = new AbortController();
+    void loadDemoAccounts(request.signal);
+    return () => request.abort();
+  }, [pathname, Boolean(data), loadDemoAccounts]);
+
+  useEffect(() => {
+    if (!demoUnavailable || data || credentialsBusy) return;
+    const request = new AbortController();
+    const retry = () => { if (!document.hidden) void loadDemoAccounts(request.signal); };
+    const timer = window.setInterval(retry, 10000);
+    window.addEventListener("online",retry);
+    window.addEventListener("focus",retry);
+    return () => {request.abort();clearInterval(timer);window.removeEventListener("online",retry);window.removeEventListener("focus",retry);};
+  }, [demoUnavailable, data, credentialsBusy, loadDemoAccounts]);
+
+  useEffect(() => {
     if (loading) return;
     if (!data) {
       if (pathname === loginPath) {
         signedOutHere.current = false;
         return;
       }
-      const next = page && !signedOutHere.current ? `?next=${encodeURIComponent(dashboardHref(page))}` : "";
+      const next = page && !signedOutHere.current ? `?next=${encodeURIComponent(dashboardHref(page) + window.location.search)}` : "";
       router.replace(`${loginPath}${next}`);
       return;
     }
     if (data.user.role === "CUSTOMER") {router.replace("/trace");return;}
+    if (page && canViewPage(data.user.role, page)) {
+      const destination = dashboardDestination(data.user.role, page);
+      if (destination.page !== page) {
+        router.replace(consolidatedHref(data.user.role, page, window.location.search), { scroll: false });
+        return;
+      }
+    }
     if (pathname === loginPath) {
       const next = new URLSearchParams(window.location.search).get("next");
-      const target = next ? dashboardPageFromPath(next) : null;
-      router.replace(dashboardHref(target && canViewPage(data.user.role, target) ? target : overviewPage));
+      router.replace(dashboardNext(data.user.role, next));
     }
   }, [data, loading, page, pathname, router]);
 
@@ -140,7 +189,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     setCredentialsBusy(true);
     setError("");
     try {
-      await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      const result=await api<{user:Account}>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      if(workspaceAccount(result.user).role==="PACKER")resetFacilityOnboarding(result.user.id);
       await loadDashboard();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể đăng nhập.");
@@ -159,21 +209,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       setData(null);
       setSidebarMobileOpen(false);
       setSearch({ path: "", value: "" });
-      setCreateOpen(false);
-      setWorkflow(null);
-      setActionBusy(null);
       setNotice("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể đăng xuất. Vui lòng thử lại.");
     }
-  }
-
-  async function createLot(input: CreateLotInput) {
-    const version = sessionVersion.current;
-    await api("/api/lots", { method: "POST", body: JSON.stringify(input) });
-    if (version !== sessionVersion.current) return;
-    await loadDashboard();
-    if (version === sessionVersion.current) setNotice(`Đã tạo lô ${input.code}.`);
   }
 
   async function refreshDashboard() {
@@ -192,65 +231,22 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   }
 
-  async function runAction(lot: Lot, action: WorkflowAction, input: WorkflowFormInput) {
-    const version = sessionVersion.current;
-    setActionBusy(lot.id);
-    setError("");
-    const headers = { "Idempotency-Key": crypto.randomUUID() };
-    let path = "";
-    let body: Record<string, unknown> = { expected_version: lot.version };
-
-    if (action === "handover") path = `/api/lots/${lot.id}/handover`;
-    if (action === "reject-handover") {
-      path = `/api/lots/${lot.id}/reject-handover`;
-      body = { ...body, reason: input.reason ?? "" };
-    }
-    if (action === "receive") {
-      path = `/api/lots/${lot.id}/receive`;
-      body = { ...body, received_kg: input.receivedKg ?? 0 };
-    }
-    if (action === "package") {
-      path = `/api/lots/${lot.id}/package`;
-      body = {
-        ...body,
-        packaged_kg: input.packagedKg ?? 0,
-        handler_name: input.handlerName ?? "",
-        steps: input.steps ?? "",
-      };
-    }
-    if (action === "approve" || action === "reject") {
-      path = `/api/lots/${lot.id}/qa-review`;
-      body = {
-        ...body,
-        decision: action === "approve" ? "APPROVED" : "REJECTED",
-        reason: input.reason ?? "",
-        ...(input.checklistResults?{checklist_results:input.checklistResults}:{}),
-      };
-    }
-
-    try {
-      await api(path, { method: "POST", headers, body: JSON.stringify(body) });
-      if (version !== sessionVersion.current) return;
-      await loadDashboard();
-      if (version !== sessionVersion.current) return;
-      setWorkflow(null);
-      setNotice(`${actionLabel(action)} lô ${lot.code} thành công.`);
-    } catch (reason) {
-      if (version === sessionVersion.current) setError(reason instanceof Error ? reason.message : "Không thể cập nhật lô.");
-    } finally {
-      if (version === sessionVersion.current) setActionBusy(null);
-    }
-  }
-
   const preferenceValue = useMemo(() => ({ locale, accent, appearance, setLocale, setAccent, setAppearance }), [accent, appearance, locale]);
 
-  if (loading || (!data && pathname !== loginPath) || (data && !page)) return <LoadingScreen />;
+  if ((loading && (pathname !== loginPath || !publicDemoLogin)) || (!data && pathname !== loginPath) || (data && !page)) return <LoadingScreen />;
   if (!data) {
     return (
       <LoginScreen
         accounts={accounts}
         credentialsBusy={credentialsBusy}
-        error={error}
+        error={error || (accounts.length ? "" : bootstrapError)}
+        demoLoading={demoLoading}
+        demoUnavailable={demoUnavailable}
+        demoEnabled={!demoDisabled && publicDemoLogin}
+        appearance={appearance}
+        appearanceReady={preferencesReady}
+        onAppearanceChange={setAppearance}
+        onRetryDemo={()=>{setError("");void loadDemoAccounts();}}
         onCredentialsLogin={loginWithCredentials}
       />
     );
@@ -268,9 +264,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <DashboardPreferencesContext.Provider value={preferenceValue}>
     <div className="dashboard-shell min-h-screen bg-canvas" data-role={data.user.role} data-page={page}>
-      <Sidebar mobileOpen={sidebarMobileOpen} expanded={data.user.role === "FARMER" || sidebarExpanded} user={data.user} page={page} onClose={() => setSidebarMobileOpen(false)} onToggle={() => setSidebarExpanded((current) => !current)} onLogout={logout} />
+      <Sidebar mobileOpen={sidebarMobileOpen} expanded={data.user.role === "FARMER" || sidebarExpanded} user={data.user} page={page ? dashboardDestination(data.user.role, page).page : null} onClose={() => setSidebarMobileOpen(false)} onToggle={() => setSidebarExpanded((current) => !current)} onLogout={logout} />
       <div inert={sidebarMobileOpen} className={`workspace-shell-main min-w-0 ${sidebarExpanded ? "lg:pl-64" : "lg:pl-[76px]"}`}>
-        <Topbar user={data.user} searchable={searchable} searchQuery={searchQuery} menuOpen={sidebarMobileOpen || sidebarExpanded} refreshing={refreshing} onSearchChange={(value) => setSearch({ path: pathname, value })} onMenuClick={handleMenuClick} />
+        <Topbar user={data.user} searchable={searchable} searchQuery={searchQuery} menuOpen={sidebarMobileOpen || sidebarExpanded} refreshing={refreshing} onSearchChange={(value) => setSearch({ path: pathname, value })} onMenuClick={handleMenuClick} onLogout={logout} />
         <main className="mx-auto max-w-[1500px] p-4 sm:p-6 lg:p-8">
           {(error || notice) && (
             <div className="modal-enter mb-4 flex items-center gap-3 rounded-lg border border-farm-200 bg-white px-4 py-2 text-sm">
@@ -279,35 +275,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
           <Reveal key={pathname} className="workspace-content">
-            <DashboardContext.Provider value={{ data, searchQuery, actionBusy, onCreateLot: () => setCreateOpen(true), onAction: (lot, action) => setWorkflow({ lot, action }), onRefresh: refreshDashboard }}>
+            <DashboardContext.Provider value={{ data, onRefresh: refreshDashboard }}>
               {children}
             </DashboardContext.Provider>
           </Reveal>
         </main>
+        {data.user.role === "FARMER" ? <details className="app-footer-details"><summary>{uiText("Thông tin FarmChain")}</summary><FarmFooter workspace/></details> : <FarmFooter workspace/>}
       </div>
-      {data.user.role === "FARMER" && <FarmerNavigation page={page} menuOpen={sidebarMobileOpen} onMenu={() => setSidebarMobileOpen(true)}/>}
-      <div hidden={sidebarMobileOpen}><WorkspaceAssistant key={data.user.id} data={data}/></div>
-      <AnimatePresence>
-        {createOpen && <CreateLotModal key="create-lot" areas={data.growingAreas ?? []} onClose={() => setCreateOpen(false)} onCreate={createLot} />}
-        {workflow && (
-          <WorkflowActionModal
-            key={`${workflow.lot.id}-${workflow.action}`}
-            lot={workflow.lot}
-            action={workflow.action}
-            user={data.user}
-            busy={actionBusy === workflow.lot.id}
-            onClose={() => setWorkflow(null)}
-            onConfirm={(input) => runAction(workflow.lot, workflow.action, input)}
-          />
-        )}
-      </AnimatePresence>
+      {data.user.role === "FARMER" && <FarmerNavigation page={page}/>}
+      {!sidebarMobileOpen && <Suspense fallback={null}><WorkspaceAssistant key={data.user.id} data={data}/></Suspense>}
+      <Suspense fallback={null}><GuidedOnboarding key={`${data.user.id}:${data.user.role}`} accountId={data.user.id} role={data.user.role}/></Suspense>
     </div>
     </DashboardPreferencesContext.Provider>
   );
-}
-
-function actionLabel(action: WorkflowAction) {
-  return ({ "reject-handover": "Từ chối bàn giao", handover: "Bàn giao", receive: "Tiếp nhận", package: "Đóng gói", approve: "Phê duyệt", reject: "Từ chối" })[action];
 }
 
 function LoadingScreen() {

@@ -123,6 +123,14 @@ CREATE TRIGGER farmchain_immutable_payload BEFORE UPDATE ON chain_outbox FOR EAC
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
       SELECT organization_id FROM user_account WHERE user_id=farmchain_private.uid()
     $$;
+    CREATE OR REPLACE FUNCTION farmchain_private.has_role(code text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
+      SELECT farmchain_private.role_code()=$1 OR (
+        farmchain_private.role_code() IN ('PACKER','QA') AND $1 IN ('PACKER','QA') AND EXISTS(
+          SELECT 1 FROM user_role_assignment g JOIN role r ON r.role_id=g.role_id
+          WHERE g.user_id=farmchain_private.uid() AND g.organization_id=farmchain_private.org_id()
+            AND g.status='ACTIVE' AND r.status='ACTIVE' AND r.role_code=$1))
+    $$;
     CREATE OR REPLACE FUNCTION farmchain_private.public_lot(id text) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
       WITH RECURSIVE visible(id) AS (
@@ -140,9 +148,9 @@ CREATE TRIGGER farmchain_immutable_payload BEFORE UPDATE ON chain_outbox FOR EAC
         SELECT l.lot_id FROM harvest_lot l JOIN planting_area a ON a.area_id=l.area_id WHERE
           farmchain_private.role_code()='ADMIN'
           OR (farmchain_private.role_code()='FARMER' AND a.organization_id=farmchain_private.org_id())
-          OR (farmchain_private.role_code()='PACKER' AND (l.custodian_org_id=farmchain_private.org_id()
+          OR (farmchain_private.has_role('PACKER') AND (l.custodian_org_id=farmchain_private.org_id()
             OR EXISTS(SELECT 1 FROM lot_handover h WHERE h.lot_id=l.lot_id AND h.to_org_id=farmchain_private.org_id())))
-          OR (farmchain_private.role_code()='QA' AND l.qa_org_id=farmchain_private.org_id())
+          OR (farmchain_private.has_role('QA') AND l.qa_org_id=farmchain_private.org_id())
       ), visible(id) AS (
         SELECT id FROM direct
         UNION SELECT e.parent_id FROM edges e JOIN visible v ON e.child_id=v.id
@@ -150,7 +158,7 @@ CREATE TRIGGER farmchain_immutable_payload BEFORE UPDATE ON chain_outbox FOR EAC
       ), related(id) AS (
         SELECT id FROM visible
         UNION SELECT e.child_id FROM edges e JOIN related v ON e.parent_id=v.id
-          WHERE farmchain_private.role_code()='QA'
+          WHERE farmchain_private.has_role('QA')
       ) SELECT EXISTS(SELECT 1 FROM related WHERE related.id=$1)
     $$;
     CREATE OR REPLACE FUNCTION farmchain_private.can_area(id text) RETURNS boolean
@@ -291,7 +299,7 @@ CREATE POLICY farmchain_select ON "crop_type" FOR SELECT TO farmchain_api USING 
 
 DROP POLICY IF EXISTS farmchain_insert ON "crop_type";
 
-CREATE POLICY farmchain_insert ON "crop_type" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code() IN ('FARMER','ADMIN'));
+CREATE POLICY farmchain_insert ON "crop_type" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.role_code()='FARMER' OR farmchain_private.role_code()='ADMIN'));
 
 DROP POLICY IF EXISTS farmchain_update ON "crop_type";
 
@@ -323,7 +331,7 @@ CREATE POLICY farmchain_insert ON "organization" FOR INSERT TO farmchain_api WIT
 
 DROP POLICY IF EXISTS farmchain_update ON "organization";
 
-CREATE POLICY farmchain_update ON "organization" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (organization_id=farmchain_private.org_id() AND farmchain_private.role_code() IN ('FARMER','PACKER'))) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (organization_id=farmchain_private.org_id() AND farmchain_private.role_code() IN ('FARMER','PACKER')));
+CREATE POLICY farmchain_update ON "organization" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (organization_id=farmchain_private.org_id() AND (farmchain_private.role_code()='FARMER' OR farmchain_private.has_role('PACKER')))) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (organization_id=farmchain_private.org_id() AND (farmchain_private.role_code()='FARMER' OR farmchain_private.has_role('PACKER'))));
 
 DROP POLICY IF EXISTS farmchain_delete ON "organization";
 
@@ -963,7 +971,7 @@ CREATE POLICY farmchain_select ON "lot_transformation" FOR SELECT TO farmchain_a
 
 DROP POLICY IF EXISTS farmchain_insert ON "lot_transformation";
 
-CREATE POLICY farmchain_insert ON "lot_transformation" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code() IN ('FARMER','PACKER'));
+CREATE POLICY farmchain_insert ON "lot_transformation" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.role_code()='FARMER' OR farmchain_private.has_role('PACKER')));
 
 DROP POLICY IF EXISTS farmchain_update ON "lot_transformation";
 
@@ -1103,11 +1111,11 @@ CREATE POLICY farmchain_select ON "qa_checklist" FOR SELECT TO farmchain_api USI
 
 DROP POLICY IF EXISTS farmchain_insert ON "qa_checklist";
 
-CREATE POLICY farmchain_insert ON "qa_checklist" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND organization_id=farmchain_private.org_id()));
+CREATE POLICY farmchain_insert ON "qa_checklist" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND organization_id=farmchain_private.org_id()));
 
 DROP POLICY IF EXISTS farmchain_update ON "qa_checklist";
 
-CREATE POLICY farmchain_update ON "qa_checklist" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND organization_id=farmchain_private.org_id())) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND organization_id=farmchain_private.org_id()));
+CREATE POLICY farmchain_update ON "qa_checklist" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND organization_id=farmchain_private.org_id())) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND organization_id=farmchain_private.org_id()));
 
 DROP POLICY IF EXISTS farmchain_delete ON "qa_checklist";
 
@@ -1227,6 +1235,34 @@ CREATE POLICY farmchain_delete ON "user_mfa_factor" FOR DELETE TO farmchain_api 
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON "user_mfa_factor" TO farmchain_api;
 
+ALTER TABLE "user_role_assignment" ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE "user_role_assignment" FORCE ROW LEVEL SECURITY;
+
+REVOKE ALL ON "user_role_assignment" FROM PUBLIC;
+
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN REVOKE ALL ON "user_role_assignment" FROM anon; END IF; END $$;
+
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN REVOKE ALL ON "user_role_assignment" FROM authenticated; END IF; END $$;
+
+DROP POLICY IF EXISTS farmchain_select ON "user_role_assignment";
+
+CREATE POLICY farmchain_select ON "user_role_assignment" FOR SELECT TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR user_id=farmchain_private.uid());
+
+DROP POLICY IF EXISTS farmchain_insert ON "user_role_assignment";
+
+CREATE POLICY farmchain_insert ON "user_role_assignment" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN');
+
+DROP POLICY IF EXISTS farmchain_update ON "user_role_assignment";
+
+CREATE POLICY farmchain_update ON "user_role_assignment" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN') WITH CHECK (farmchain_private.role_code()='ADMIN');
+
+DROP POLICY IF EXISTS farmchain_delete ON "user_role_assignment";
+
+CREATE POLICY farmchain_delete ON "user_role_assignment" FOR DELETE TO farmchain_api USING (false);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON "user_role_assignment" TO farmchain_api;
+
 ALTER TABLE "besu_node_health" ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE "besu_node_health" FORCE ROW LEVEL SECURITY;
@@ -1299,11 +1335,11 @@ CREATE POLICY farmchain_select ON "harvest_lot" FOR SELECT TO farmchain_api USIN
 
 DROP POLICY IF EXISTS farmchain_insert ON "harvest_lot";
 
-CREATE POLICY farmchain_insert ON "harvest_lot" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.role_code()='FARMER' AND EXISTS(SELECT 1 FROM planting_area a WHERE a.area_id=harvest_lot.area_id AND a.organization_id=farmchain_private.org_id())) OR (farmchain_private.role_code()='PACKER' AND custodian_org_id=farmchain_private.org_id()));
+CREATE POLICY farmchain_insert ON "harvest_lot" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.role_code()='FARMER' AND EXISTS(SELECT 1 FROM planting_area a WHERE a.area_id=harvest_lot.area_id AND a.organization_id=farmchain_private.org_id())) OR (farmchain_private.has_role('PACKER') AND custodian_org_id=farmchain_private.org_id()));
 
 DROP POLICY IF EXISTS farmchain_update ON "harvest_lot";
 
-CREATE POLICY farmchain_update ON "harvest_lot" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='FARMER' AND EXISTS(SELECT 1 FROM planting_area a WHERE a.area_id=harvest_lot.area_id AND a.organization_id=farmchain_private.org_id())) OR (farmchain_private.role_code()='PACKER' AND (custodian_org_id=farmchain_private.org_id() OR EXISTS(SELECT 1 FROM lot_handover h WHERE h.lot_id=harvest_lot.lot_id AND h.to_org_id=farmchain_private.org_id()))) OR (farmchain_private.role_code()='QA' AND qa_org_id=farmchain_private.org_id())) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='FARMER' AND EXISTS(SELECT 1 FROM planting_area a WHERE a.area_id=harvest_lot.area_id AND a.organization_id=farmchain_private.org_id())) OR (farmchain_private.role_code()='PACKER' AND (custodian_org_id=farmchain_private.org_id() OR EXISTS(SELECT 1 FROM lot_handover h WHERE h.lot_id=harvest_lot.lot_id AND h.to_org_id=farmchain_private.org_id()))) OR (farmchain_private.role_code()='QA' AND qa_org_id=farmchain_private.org_id()));
+CREATE POLICY farmchain_update ON "harvest_lot" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='FARMER' AND EXISTS(SELECT 1 FROM planting_area a WHERE a.area_id=harvest_lot.area_id AND a.organization_id=farmchain_private.org_id())) OR (farmchain_private.has_role('PACKER') AND (custodian_org_id=farmchain_private.org_id() OR EXISTS(SELECT 1 FROM lot_handover h WHERE h.lot_id=harvest_lot.lot_id AND h.to_org_id=farmchain_private.org_id()))) OR (farmchain_private.has_role('QA') AND qa_org_id=farmchain_private.org_id())) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='FARMER' AND EXISTS(SELECT 1 FROM planting_area a WHERE a.area_id=harvest_lot.area_id AND a.organization_id=farmchain_private.org_id())) OR (farmchain_private.has_role('PACKER') AND (custodian_org_id=farmchain_private.org_id() OR EXISTS(SELECT 1 FROM lot_handover h WHERE h.lot_id=harvest_lot.lot_id AND h.to_org_id=farmchain_private.org_id()))) OR (farmchain_private.has_role('QA') AND qa_org_id=farmchain_private.org_id()));
 
 DROP POLICY IF EXISTS farmchain_delete ON "harvest_lot";
 
@@ -1355,7 +1391,7 @@ CREATE POLICY farmchain_select ON "qa_checklist_item" FOR SELECT TO farmchain_ap
 
 DROP POLICY IF EXISTS farmchain_insert ON "qa_checklist_item";
 
-CREATE POLICY farmchain_insert ON "qa_checklist_item" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND EXISTS(SELECT 1 FROM qa_checklist c WHERE c.checklist_id=qa_checklist_item.checklist_id AND c.organization_id=farmchain_private.org_id())));
+CREATE POLICY farmchain_insert ON "qa_checklist_item" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND EXISTS(SELECT 1 FROM qa_checklist c WHERE c.checklist_id=qa_checklist_item.checklist_id AND c.organization_id=farmchain_private.org_id())));
 
 DROP POLICY IF EXISTS farmchain_update ON "qa_checklist_item";
 
@@ -1411,7 +1447,7 @@ CREATE POLICY farmchain_select ON "batch_edge" FOR SELECT TO farmchain_api USING
 
 DROP POLICY IF EXISTS farmchain_insert ON "batch_edge";
 
-CREATE POLICY farmchain_insert ON "batch_edge" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.role_code()='PACKER') OR (farmchain_private.role_code()='FARMER' AND farmchain_private.can_lot(parent_id) AND farmchain_private.can_lot(child_id)));
+CREATE POLICY farmchain_insert ON "batch_edge" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.has_role('PACKER')) OR (farmchain_private.role_code()='FARMER' AND farmchain_private.can_lot(parent_id) AND farmchain_private.can_lot(child_id)));
 
 DROP POLICY IF EXISTS farmchain_update ON "batch_edge";
 
@@ -1719,7 +1755,7 @@ CREATE POLICY farmchain_select ON "organization_certificate" FOR SELECT TO farmc
 
 DROP POLICY IF EXISTS farmchain_insert ON "organization_certificate";
 
-CREATE POLICY farmchain_insert ON "organization_certificate" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code() IN ('QA','ADMIN'));
+CREATE POLICY farmchain_insert ON "organization_certificate" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.has_role('QA') OR farmchain_private.role_code()='ADMIN'));
 
 DROP POLICY IF EXISTS farmchain_update ON "organization_certificate";
 
@@ -1747,7 +1783,7 @@ CREATE POLICY farmchain_select ON "product_recall" FOR SELECT TO farmchain_api U
 
 DROP POLICY IF EXISTS farmchain_insert ON "product_recall";
 
-CREATE POLICY farmchain_insert ON "product_recall" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code() IN ('QA','ADMIN'));
+CREATE POLICY farmchain_insert ON "product_recall" FOR INSERT TO farmchain_api WITH CHECK ((farmchain_private.has_role('QA') OR farmchain_private.role_code()='ADMIN'));
 
 DROP POLICY IF EXISTS farmchain_update ON "product_recall";
 
@@ -1891,7 +1927,7 @@ CREATE POLICY farmchain_insert ON "ai_alert" FOR INSERT TO farmchain_api WITH CH
 
 DROP POLICY IF EXISTS farmchain_update ON "ai_alert";
 
-CREATE POLICY farmchain_update ON "ai_alert" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code() IN ('QA','ADMIN')) WITH CHECK (farmchain_private.role_code() IN ('QA','ADMIN'));
+CREATE POLICY farmchain_update ON "ai_alert" FOR UPDATE TO farmchain_api USING ((farmchain_private.has_role('QA') OR farmchain_private.role_code()='ADMIN')) WITH CHECK ((farmchain_private.has_role('QA') OR farmchain_private.role_code()='ADMIN'));
 
 DROP POLICY IF EXISTS farmchain_delete ON "ai_alert";
 
@@ -2059,7 +2095,7 @@ CREATE POLICY farmchain_insert ON "log_correction_request" FOR INSERT TO farmcha
 
 DROP POLICY IF EXISTS farmchain_update ON "log_correction_request";
 
-CREATE POLICY farmchain_update ON "log_correction_request" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code() IN ('QA','ADMIN')) WITH CHECK (farmchain_private.role_code() IN ('QA','ADMIN'));
+CREATE POLICY farmchain_update ON "log_correction_request" FOR UPDATE TO farmchain_api USING ((farmchain_private.has_role('QA') OR farmchain_private.role_code()='ADMIN')) WITH CHECK ((farmchain_private.has_role('QA') OR farmchain_private.role_code()='ADMIN'));
 
 DROP POLICY IF EXISTS farmchain_delete ON "log_correction_request";
 
@@ -2139,7 +2175,7 @@ CREATE POLICY farmchain_select ON "lot_receipt" FOR SELECT TO farmchain_api USIN
 
 DROP POLICY IF EXISTS farmchain_insert ON "lot_receipt";
 
-CREATE POLICY farmchain_insert ON "lot_receipt" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='PACKER');
+CREATE POLICY farmchain_insert ON "lot_receipt" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.has_role('PACKER'));
 
 DROP POLICY IF EXISTS farmchain_update ON "lot_receipt";
 
@@ -2415,7 +2451,7 @@ DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
 
 DROP POLICY IF EXISTS farmchain_select ON "qa_inspection";
 
-CREATE POLICY farmchain_select ON "qa_inspection" FOR SELECT TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (qa_org_id=farmchain_private.org_id() AND farmchain_private.role_code()='QA') OR (farmchain_private.role_code()='PACKER' AND farmchain_private.can_lot(lot_id)));
+CREATE POLICY farmchain_select ON "qa_inspection" FOR SELECT TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (qa_org_id=farmchain_private.org_id() AND farmchain_private.has_role('QA')) OR (farmchain_private.has_role('PACKER') AND farmchain_private.can_lot(lot_id)));
 
 DROP POLICY IF EXISTS farmchain_insert ON "qa_inspection";
 
@@ -2423,7 +2459,7 @@ CREATE POLICY farmchain_insert ON "qa_inspection" FOR INSERT TO farmchain_api WI
 
 DROP POLICY IF EXISTS farmchain_update ON "qa_inspection";
 
-CREATE POLICY farmchain_update ON "qa_inspection" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (qa_org_id=farmchain_private.org_id() AND farmchain_private.role_code()='QA')) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (qa_org_id=farmchain_private.org_id() AND farmchain_private.role_code()='QA'));
+CREATE POLICY farmchain_update ON "qa_inspection" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (qa_org_id=farmchain_private.org_id() AND farmchain_private.has_role('QA'))) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (qa_org_id=farmchain_private.org_id() AND farmchain_private.has_role('QA')));
 
 DROP POLICY IF EXISTS farmchain_delete ON "qa_inspection";
 
@@ -2531,7 +2567,7 @@ CREATE POLICY farmchain_select ON "qa_inspection_report" FOR SELECT TO farmchain
 
 DROP POLICY IF EXISTS farmchain_insert ON "qa_inspection_report";
 
-CREATE POLICY farmchain_insert ON "qa_inspection_report" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND qa_org_id=farmchain_private.org_id() AND farmchain_private.can_lot(lot_id)));
+CREATE POLICY farmchain_insert ON "qa_inspection_report" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND qa_org_id=farmchain_private.org_id() AND farmchain_private.can_lot(lot_id)));
 
 DROP POLICY IF EXISTS farmchain_update ON "qa_inspection_report";
 
@@ -2559,7 +2595,7 @@ CREATE POLICY farmchain_select ON "qa_rejection" FOR SELECT TO farmchain_api USI
 
 DROP POLICY IF EXISTS farmchain_insert ON "qa_rejection";
 
-CREATE POLICY farmchain_insert ON "qa_rejection" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='QA');
+CREATE POLICY farmchain_insert ON "qa_rejection" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.has_role('QA'));
 
 DROP POLICY IF EXISTS farmchain_update ON "qa_rejection";
 
@@ -2695,7 +2731,7 @@ DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
 
 DROP POLICY IF EXISTS farmchain_select ON "consumer_feedback";
 
-CREATE POLICY farmchain_select ON "consumer_feedback" FOR SELECT TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR submitted_by=farmchain_private.uid() OR (farmchain_private.role_code()='QA' AND assigned_org_id=farmchain_private.org_id()) OR tracking_digest=nullif(current_setting('farmchain.feedback_digest',true),''));
+CREATE POLICY farmchain_select ON "consumer_feedback" FOR SELECT TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR submitted_by=farmchain_private.uid() OR (farmchain_private.has_role('QA') AND assigned_org_id=farmchain_private.org_id()) OR tracking_digest=nullif(current_setting('farmchain.feedback_digest',true),''));
 
 DROP POLICY IF EXISTS farmchain_insert ON "consumer_feedback";
 
@@ -2703,7 +2739,7 @@ CREATE POLICY farmchain_insert ON "consumer_feedback" FOR INSERT TO farmchain_ap
 
 DROP POLICY IF EXISTS farmchain_update ON "consumer_feedback";
 
-CREATE POLICY farmchain_update ON "consumer_feedback" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND assigned_org_id=farmchain_private.org_id())) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND assigned_org_id=farmchain_private.org_id()));
+CREATE POLICY farmchain_update ON "consumer_feedback" FOR UPDATE TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND assigned_org_id=farmchain_private.org_id())) WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND assigned_org_id=farmchain_private.org_id()));
 
 DROP POLICY IF EXISTS farmchain_delete ON "consumer_feedback";
 
@@ -2807,11 +2843,11 @@ DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
 
 DROP POLICY IF EXISTS farmchain_select ON "feedback_status_change";
 
-CREATE POLICY farmchain_select ON "feedback_status_change" FOR SELECT TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR EXISTS(SELECT 1 FROM consumer_feedback f WHERE f.feedback_id=feedback_status_change.feedback_id AND (f.submitted_by=farmchain_private.uid() OR (farmchain_private.role_code()='QA' AND f.assigned_org_id=farmchain_private.org_id()))));
+CREATE POLICY farmchain_select ON "feedback_status_change" FOR SELECT TO farmchain_api USING (farmchain_private.role_code()='ADMIN' OR EXISTS(SELECT 1 FROM consumer_feedback f WHERE f.feedback_id=feedback_status_change.feedback_id AND (f.submitted_by=farmchain_private.uid() OR (farmchain_private.has_role('QA') AND f.assigned_org_id=farmchain_private.org_id()))));
 
 DROP POLICY IF EXISTS farmchain_insert ON "feedback_status_change";
 
-CREATE POLICY farmchain_insert ON "feedback_status_change" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.role_code()='QA' AND EXISTS(SELECT 1 FROM consumer_feedback f WHERE f.feedback_id=feedback_status_change.feedback_id AND f.assigned_org_id=farmchain_private.org_id())));
+CREATE POLICY farmchain_insert ON "feedback_status_change" FOR INSERT TO farmchain_api WITH CHECK (farmchain_private.role_code()='ADMIN' OR (farmchain_private.has_role('QA') AND EXISTS(SELECT 1 FROM consumer_feedback f WHERE f.feedback_id=feedback_status_change.feedback_id AND f.assigned_org_id=farmchain_private.org_id())));
 
 DROP POLICY IF EXISTS farmchain_update ON "feedback_status_change";
 

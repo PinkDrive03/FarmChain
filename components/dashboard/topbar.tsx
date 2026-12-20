@@ -1,10 +1,11 @@
 "use client";
 
-import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Search, Settings2, LogOut } from "lucide-react";
 import { ScrollProgress } from "@/components/page-motion";
 import { dashboardText, localizedRoleLabel, useDashboardPreferences } from "@/components/dashboard/dashboard-preferences";
 import type { Account } from "@/lib/api";
 import { BrandLogo } from "@/components/brand-logo";
+import { ReplayOnboardingButton } from "@/components/onboarding/guided-onboarding";
 
 type TopbarProps = {
   user: Account;
@@ -14,10 +15,11 @@ type TopbarProps = {
   refreshing: boolean;
   onSearchChange: (value: string) => void;
   onMenuClick: () => void;
+  onLogout: () => void;
 };
 
-export function Topbar({ user, searchQuery, searchable, menuOpen, refreshing, onSearchChange, onMenuClick }: TopbarProps) {
-  const { locale } = useDashboardPreferences();
+export function Topbar({ user, searchQuery, searchable, menuOpen, refreshing, onSearchChange, onMenuClick, onLogout }: TopbarProps) {
+  const { locale, setLocale, appearance, setAppearance } = useDashboardPreferences();
   const initials = user.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toLocaleUpperCase("vi");
 
   return (
@@ -56,6 +58,15 @@ export function Topbar({ user, searchQuery, searchable, menuOpen, refreshing, on
           </label>
         )}
 
+        <details className="workspace-settings">
+          <summary aria-label={dashboardText(locale, "preferences")}><Settings2 size={20}/></summary>
+          <div className="workspace-settings-menu">
+            <ReplayOnboardingButton/>
+            <label>{dashboardText(locale, "language")}<select value={locale} onChange={e => setLocale(e.target.value as "vi" | "en")}><option value="vi">{dashboardText(locale, "language") === "Language" ? "Vietnamese" : "Tiếng Việt"}</option><option value="en">English</option></select></label>
+            <label>{dashboardText(locale, "appearance")}<select value={appearance} onChange={e => setAppearance(e.target.value as "light" | "dark")}><option value="light">{dashboardText(locale, "light")}</option><option value="dark">{dashboardText(locale, "dark")}</option></select></label>
+            <button type="button" onClick={onLogout}><LogOut size={17}/>{dashboardText(locale, "signOut")}</button>
+          </div>
+        </details>
         <div className="flex shrink-0 items-center gap-2 rounded-2xl border border-farm-100 bg-farm-50 p-1.5 pr-2.5">
           <span className="grid size-9 place-items-center rounded-xl bg-farm-700 text-xs font-black text-white">{initials || "FC"}</span>
           <div className="hidden max-w-[11rem] min-w-0 lg:block"><p className="truncate text-xs font-extrabold text-farm-950">{user.fullName}</p><p className="truncate text-[10px] text-slate-500">{user.email}</p></div>

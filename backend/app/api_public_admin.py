@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .record_labels import original_trace_code
+
 import io
 from typing import Annotated, Literal
 
@@ -19,6 +21,7 @@ from .api_common import (
     uid,
 )
 from .database import get_db, utcnow
+from .qr_links import published_qr_url
 from .models import (
     AuditLog,
     BlockchainEvidence,
@@ -56,7 +59,7 @@ def public_trace(code: str, db: Annotated[Session, Depends(get_db)]):
         db.query(QRCode)
         .filter(
             or_(
-                func.upper(QRCode.batch_code) == code.upper(),
+                func.upper(QRCode.batch_code) == original_trace_code(code),
                 QRCode.qr_id == code,
             )
         )
@@ -65,7 +68,7 @@ def public_trace(code: str, db: Annotated[Session, Depends(get_db)]):
     if not qr:
         lot = (
             db.query(HarvestLot)
-            .filter(func.upper(HarvestLot.lot_code) == code.upper())
+            .filter(func.upper(HarvestLot.lot_code) == original_trace_code(code))
             .first()
         )
         if lot:
@@ -76,15 +79,15 @@ def public_trace(code: str, db: Annotated[Session, Depends(get_db)]):
 
 @router.get("/api/public/trace/{code}/qr.svg")
 def public_qr(code: str, db: Annotated[Session, Depends(get_db)]):
-    qr = db.query(QRCode).filter(func.upper(QRCode.batch_code) == code.upper()).first()
+    qr = db.query(QRCode).filter(func.upper(QRCode.batch_code) == original_trace_code(code)).first()
     if not qr:
         raise HTTPException(404, "Mã truy xuất không tồn tại.")
     trace_payload(db, qr)
     image = qrcode.make(
-        qr.canonical_uri,
-        image_factory=qrcode.image.svg.SvgPathImage,
+        published_qr_url(qr.canonical_uri, qr.batch_code),
+        image_factory=qrcode.image.svg.SvgPathFillImage,
         box_size=8,
-        border=2,
+        border=4,
     )
     output = io.BytesIO()
     image.save(output)
@@ -102,7 +105,7 @@ def create_feedback(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
 ):
-    qr = db.query(QRCode).filter(func.upper(QRCode.batch_code) == code.upper()).first()
+    qr = db.query(QRCode).filter(func.upper(QRCode.batch_code) == original_trace_code(code)).first()
     if not qr:
         raise HTTPException(404, "Mã truy xuất không tồn tại.")
     trace_payload(db, qr)

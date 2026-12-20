@@ -1,3 +1,4 @@
+from facility_helpers import input_result
 """Real API chain to public customer records; all fixtures live in the temporary test DB."""
 import uuid
 import io
@@ -16,8 +17,8 @@ from test_farmer_workflow import post
 def published(farmer,packer,qa):
     root,raw=source(farmer,packer,8)
     raw=classify(packer,raw)
-    lot=post(packer,'/api/batches/transform',{'inputs':[{'lot_id':raw['id'],'quantity_kg':8,'expected_version':raw['version']}],'outputs':[packaging(8)],'output_kind':'FINISHED','note':'Customer integration fixture'})['lots'][0]
-    post(packer,f"/api/packer/lots/{lot['id']}/submit-qa",{'expected_version':lot['version'],'note':'QA kiểm tra hồ sơ mẫu tích hợp'},expected=200)
+    lot=post(packer,'/api/batches/transform',{'inputs':[{'lot_id':raw['id'],'quantity_kg':8,'expected_version':raw['version']}],'outputs':[packaging(8)],'output_kind':'FINISHED','require_finished_inspection':True,'note':'Customer integration fixture'})['lots'][0]
+    post(packer,f"/api/packer/lots/{lot['id']}/submit-qa",{'expected_version':lot['version'],'qa_org_id':'org-enterprise','note':'QA kiểm tra hồ sơ mẫu tích hợp'},expected=200)
     c=accept(qa,lot['id']);c=save(qa,c);decide(qa,c)
     return root,lot
 
@@ -98,9 +99,9 @@ def test_public_merge_keeps_all_origins_and_hides_location():
         lot=post(f,'/api/lots',{'code':'MULTI-'+uuid.uuid4().hex[:8],'name':'Lô gốc thứ hai','crop':'Xoài Cát Chu','growing_area_id':aid,'quantity_kg':5,'harvest_date':str(today()-timedelta(days=1))})['lot']
         target=f.get('/api/farmer/workspace').json()['packers'][0]['id']
         child=post(f,f"/api/farmer/lots/{lot['id']}/handovers",{'expected_version':lot['version'],'target_org_id':target,'quantity_kg':5})['lot']
-        two=post(p,f"/api/lots/{child['id']}/receive",{'expected_version':child['version'],'received_kg':5,'difference_disposition':'UNEXPLAINED','reason':'Đối chiếu test nguồn thứ hai','location':'TEST'},expected=200)['lot'];two=classify(p,two)
-        finished=post(p,'/api/batches/transform',{'inputs':[{'lot_id':l['id'],'quantity_kg':5,'expected_version':l['version']} for l in [one,two]],'outputs':[packaging(10)],'output_kind':'FINISHED','note':'Gộp hai nguồn thực trong database tạm'})['lots'][0]
-        post(p,f"/api/packer/lots/{finished['id']}/submit-qa",{'expected_version':finished['version'],'note':'Kiểm tra truy xuất hai vùng'},expected=200)
+        two=post(p,f"/api/lots/{child['id']}/receive",{'expected_version':child['version'],'received_kg':5,'difference_disposition':'UNEXPLAINED','reason':'Đối chiếu test nguồn thứ hai','location':'TEST'},expected=200)['lot'];two=input_result(p,two);two=classify(p,two)
+        finished=post(p,'/api/batches/transform',{'inputs':[{'lot_id':l['id'],'quantity_kg':5,'expected_version':l['version']} for l in [one,two]],'outputs':[packaging(10)],'output_kind':'FINISHED','require_finished_inspection':True,'note':'Gộp hai nguồn thực trong database tạm'})['lots'][0]
+        post(p,f"/api/packer/lots/{finished['id']}/submit-qa",{'expected_version':finished['version'],'qa_org_id':'org-enterprise','note':'Kiểm tra truy xuất hai vùng'},expected=200)
         case=accept(q,finished['id']);case=save(q,case);decide(q,case)
         public=guest.get('/api/public/trace/'+finished['code']).json()
         assert {a['code'] for a in public['growingAreas']}=={'area-cl-02',aid}

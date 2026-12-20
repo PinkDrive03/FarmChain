@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     String,
@@ -23,6 +24,7 @@ from sqlalchemy import (
     inspect,
     insert,
     select,
+    false,
 )
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -292,6 +294,18 @@ def build_schema_tables() -> dict[str, Table]:
 
 SCHEMA_TABLES = build_schema_tables()
 
+# Image bytes live with their metadata in the same transaction/database.
+from sqlalchemy.dialects.mysql import LONGBLOB
+FILE_CONTENT_TABLE = Table(
+    "file_asset_content", Base.metadata,
+    Column("file_id", String(64), ForeignKey("file_asset.file_id", ondelete="CASCADE"), primary_key=True),
+    Column("content", LargeBinary().with_variant(LONGBLOB(), "mysql"), nullable=False),
+    mysql_engine="InnoDB", mysql_charset="utf8mb4", mysql_collate="utf8mb4_unicode_ci",
+)
+SCHEMA_TABLES["cultivation_activity_attachment"].append_column(
+    Column("is_public", Boolean(), nullable=False, default=False, server_default=false())
+)
+
 # Technical concurrency columns required by NFR-010/NFR-012. They extend the
 # logical workbook without changing any documented key or relationship.
 SCHEMA_TABLES["harvest_lot"].append_column(
@@ -438,6 +452,8 @@ def postgres_request_context(session, transaction, connection):
 def migrate_database(target_engine=None) -> None:
     target_engine = target_engine or engine
     Base.metadata.create_all(target_engine)
+    from .qr_schema import migrate_optional_qr_product
+    migrate_optional_qr_product(target_engine)
     # create_all never upgrades existing tables: apply additive columns explicitly.
     with target_engine.begin() as connection:
         if target_engine.dialect.name == "postgresql":
@@ -522,11 +538,21 @@ def migrate_database(target_engine=None) -> None:
                     applied_at=utcnow(),
                 )
             )
+        if not connection.execute(select(SCHEMA_MIGRATION_TABLE.c.version).where(
+                SCHEMA_MIGRATION_TABLE.c.version == "004_facility_integration")).first():
+            connection.execute(insert(SCHEMA_MIGRATION_TABLE).values(
+                version="004_facility_integration",
+                description="Organization-scoped additional facility roles and input/finished QA stages; no historical business rows rewritten",
+                applied_at=utcnow()))
         install_guards(connection)
+        if not connection.execute(select(SCHEMA_MIGRATION_TABLE.c.version).where(SCHEMA_MIGRATION_TABLE.c.version=="005_batch_qr")).first():
+            connection.execute(insert(SCHEMA_MIGRATION_TABLE).values(version="005_batch_qr",description="Optional GS1 product reference for real FarmChain batch URL QR; preserve all QR records",applied_at=utcnow()))
         if target_engine.dialect.name == "postgresql":
             from .rls import install_rls
 
             install_rls(connection)
+        if not connection.execute(select(SCHEMA_MIGRATION_TABLE.c.version).where(SCHEMA_MIGRATION_TABLE.c.version=="006_evidence_storage")).first():
+            connection.execute(insert(SCHEMA_MIGRATION_TABLE).values(version="006_evidence_storage",description="Transactional file bytes and explicit cultivation photo publication; existing attachments remain private",applied_at=utcnow()))
 
 
 def get_db(request: Request) -> Iterator[Session]:

@@ -242,5 +242,9 @@
   {
     "vi": "{0} cảnh báo theo quy tắc, điểm {1}/100.",
     "en": "{0} rule-based alerts, score {1}/100."
+  },
+  {
+    "vi": "Phân hạng nguyên liệu {0}",
+    "en": "Raw material grade {0}"
   }
 ]

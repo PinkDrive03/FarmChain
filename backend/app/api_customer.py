@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from .database import Base, get_db, utcnow
 from .models import ConsumerFeedback, QRCode, HarvestLot, UserAccount, Role, Notification
-from .api_common import require_roles, current_user, role_code, uid, as_iso, audit
+from .api_common import require_roles, current_user, role_code, uid, as_iso, audit, has_role
 from .settings import settings
 
 router=APIRouter(tags=["Consumer feedback"])
@@ -36,7 +36,7 @@ def register_feedback(db,feedback,request):
     feedback.assigned_org_id=lot.qa_org_id
     for recipient in db.query(UserAccount).join(Role,Role.role_id==UserAccount.role_id).filter(UserAccount.status=="ACTIVE"):
         role=db.get(Role,recipient.role_id).role_code
-        if role=="ADMIN" or (role=="QA" and recipient.organization_id==lot.qa_org_id):
+        if role=="ADMIN" or (has_role(db,recipient,"QA") and recipient.organization_id==lot.qa_org_id):
             db.add(Notification(notification_id=uid("notify"),recipient_user_id=recipient.user_id,feedback_id=feedback.feedback_id,
                 notification_type="CONSUMER_FEEDBACK",title="Phản hồi sản phẩm cần tiếp nhận",message=lot.lot_code,
                 entity_id=feedback.feedback_id,deep_link="/dashboard/chat-luong-thu-hoi" if role=="ADMIN" else "/dashboard/cach-ly-thu-hoi",created_at=utcnow()))

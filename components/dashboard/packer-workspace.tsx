@@ -1,11 +1,11 @@
 "use client";
 import { useT } from "@/components/language-provider";
 import Link from "next/link";
-import { WorkspaceVisual } from "@/components/design/workspace-visual";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { api, formatDateTime } from "@/lib/api";
+import { api, formatDateTime, hasWorkspaceRole } from "@/lib/api";
 import { number, dateLabel } from "@/lib/farmer";
+import { verificationLabel } from "@/lib/customer";
 import {
   packerPages,
   inspectionLabels,
@@ -14,6 +14,7 @@ import {
   type PackerData,
   type PackerLot,
 } from "@/lib/packer";
+import { qLink } from "@/lib/quality";
 import type { DashboardPage } from "@/lib/rbac";
 import { useDashboard } from "./dashboard-context";
 import { Field, Empty, PagedTable } from "./farmer-ui";
@@ -21,598 +22,81 @@ import { PackerForm } from "./packer-form";
 import { PackerDetail, QrLabel } from "./packer-detail";
 
 export function PackerWorkspace({ page }: { page: DashboardPage }) {
-  const uiText = useT();
+  const t = useT();
   const { data: dashboard, onRefresh } = useDashboard();
-  const params = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
+  const canPack=hasWorkspaceRole(dashboard.user,"PACKER");
+  const canInspect=hasWorkspaceRole(dashboard.user,"QA");
+  const params = useSearchParams(), router = useRouter(), pathname = usePathname();
   const [data, setData] = useState<PackerData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("");
-  const [crop, setCrop] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const request = useRef(0);
-  const account = dashboard.user.id;
+  const [error, setError] = useState(""), [notice, setNotice] = useState(""), [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState(""), [status, setStatus] = useState("");
+  const generation = useRef(0);
   const load = useCallback(async (signal?: AbortSignal) => {
-    const version = ++request.current;
+    const version = ++generation.current;
     setLoading(true);
     try {
-      const r = await api<PackerData>("/api/packer/workspace", { signal });
-      if (version === request.current && !signal?.aborted) {
-        setData(r);
-        setError("");
-      }
-    } catch (e) {
-      if (!signal?.aborted && version === request.current)
-        setError(errorText(e));
-    } finally {
-      if (!signal?.aborted && version === request.current) setLoading(false);
-    }
+      const result = await api<PackerData>("/api/packer/workspace", { signal, cache: "no-store" });
+      if (!signal?.aborted && version === generation.current) { setData(result); setError(""); }
+    } catch (e) { if (!signal?.aborted && version === generation.current) setError(errorText(e)); }
+    finally { if (!signal?.aborted && version === generation.current) setLoading(false); }
   }, []);
   useEffect(() => {
-    const c = new AbortController();
-    setData(null);
-    void load(c.signal);
-    const update = () => {
-      if (document.visibilityState === "visible") void load(c.signal);
-    };
-    const t = window.setInterval(update, 20000);
-    window.addEventListener("focus", update);
-    return () => {
-      c.abort();
-      ++request.current;
-      clearInterval(t);
-      window.removeEventListener("focus", update);
-    };
-  }, [load, account]);
-  useEffect(() => {
-    setQuery("");
-    setStatus("");
-    setCrop("");
-    setFrom("");
-    setTo("");
-    setNotice("");
-  }, [page]);
-  const lot = data?.lots.find((l) => l.id === params.get("lot"));
+    const c = new AbortController(); setData(null); void load(c.signal);
+    const refresh = () => { if (!document.hidden) void load(c.signal); };
+    const timer = setInterval(refresh, ["tong-quan","tiep-nhan-dong-goi"].includes(page)?5000:20000); window.addEventListener("focus", refresh);document.addEventListener("visibilitychange",refresh);
+    return () => { c.abort(); generation.current++; clearInterval(timer); window.removeEventListener("focus", refresh);document.removeEventListener("visibilitychange",refresh); };
+  }, [load, dashboard.user.id,page]);
+  useEffect(() => { setQuery(""); setStatus(""); }, [page]);
+  const lot = data?.lots.find(l => l.id === params.get("lot"));
   const action = params.get("action");
-  function close() {
-    const p = new URLSearchParams(params.toString());
-    p.delete("action");
-    router.replace(`${pathname}?${p}`, { scroll: false });
+  function close() { const p = new URLSearchParams(params.toString()); p.delete("action"); router.replace(`${pathname}?${p}`, { scroll: false }); }
+  async function saved(message: string, created?: string[]) {
+    setNotice(message); await load(); void onRefresh();
+    if (created?.length) router.replace(packerLink("kho-thanh-pham", created.length === 1 ? created[0] : undefined));
+    else close();
   }
-  async function saved(text: string) {
-    setNotice(text);
-    close();
-    await load();
-    onRefresh();
-  }
-  const normalized = query.trim().toLocaleLowerCase("vi");
-  const match = (l: PackerLot) =>
-    (!status || l.status === status || l.handover?.status === status) &&
-    (!crop || l.crop === crop) &&
-    (!from || l.harvestDate >= from) &&
-    (!to || l.harvestDate <= to) &&
-    [
-      l.code,
-      l.crop,
-      l.location,
-      l.grade,
-      ...l.origins.flatMap((o) => [o.farmer, o.lotCode, o.area, o.season]),
-    ]
-      .join(" ")
-      .toLocaleLowerCase("vi")
-      .includes(normalized);
-  const raw =
-    data?.lots.filter(
-      (l) =>
-        l.inCustody &&
-        l.inventoryType === "RAW" &&
-        l.status !== "HANDOVER_PENDING",
-    ) ?? [];
-  const finished =
-    data?.lots.filter((l) => l.inCustody && l.inventoryType === "FINISHED") ??
-    [];
-  const pending =
-    data?.lots.filter((l) => l.status === "HANDOVER_PENDING") ?? [];
-  const primary =
-    page === "dong-goi"
-      ? packerLink(page, undefined, "transform")
-      : page === "kho-nguyen-lieu"
-        ? packerLink("dong-goi", undefined, "transform")
-        : page === "kiem-dinh-chat-luong"
-          ? packerLink("dong-goi")
-          : page === "kho-thanh-pham" || page === "qr-xuat-kho"
-            ? packerLink("kiem-dinh-chat-luong")
-            : packerLink("tiep-nhan-dong-goi");
-  const primaryText =
-    page === "dong-goi" || page === "kho-nguyen-lieu"
-      ? "Tạo mẻ đóng gói"
-      : page === "kiem-dinh-chat-luong"
-        ? "Chọn thành phẩm đóng gói"
-        : page === "kho-thanh-pham" || page === "qr-xuat-kho"
-          ? "Theo dõi kiểm định"
-          : "Kiểm tra bàn giao";
-  const [summary, setSummary] = useState<{
-    answer?: string;
-    reason?: string;
-    source?: string;
-  } | null>(null);
-  const [aiBusy, setAiBusy] = useState(false);
-  async function summarize() {
-    setAiBusy(true);
-    try {
-      const r = await api<{ analysis: NonNullable<typeof summary> }>(
-        "/api/packer/summary",
-        { method: "POST", body: "{}" },
-      );
-      setSummary(r.analysis);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setAiBusy(false);
-    }
-  }
-  return (
-    <div className="farmer-workspace packer-workspace">
-      <header className="farmer-heading" data-overview={page === "tong-quan" || undefined}>
-        <div>
-          <nav aria-label={uiText("Đường dẫn")}>
-            <Link href={packerLink("tong-quan")}>Packer</Link> /{" "}
-            {uiText(packerPages[page])}
-            {lot && <> / {lot.code}</>}
-          </nav>
-          <h1>{uiText(packerPages[page])}</h1>
-        </div>
-        <div className="farmer-actions">
-          <button
-            className="farm-button secondary"
-            onClick={() => void load()}
-            disabled={loading}
-          >
-            {loading ? uiText("Đang tải…") : uiText("Làm mới")}
-          </button>
-          <Link className="farm-button" href={primary}>
-            {primaryText}
-          </Link>
-        </div>
-        {page === "tong-quan" && <WorkspaceVisual role="PACKER"/>}
-      </header>
-      {error && (
-        <p role="alert" className="farm-message error">
-          {uiText(error)}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="farm-message">
-          {uiText(notice)}
-        </p>
-      )}
-      {!data ? (
-        <section className="farm-panel" role="status">
-          {uiText(error
-            ? "Chọn Làm mới để thử lại."
-            : "Đang tải kho và yêu cầu bàn giao…")}
-        </section>
-      ) : (
-        <>
-          {page === "tong-quan" && (
-            <>
-              <ol className="farm-workflow" aria-label={uiText("Quy trình Packer")}>
-                {[
-                  uiText("Bàn giao"),
-                  uiText("Tiếp nhận"),
-                  uiText("Kho nguyên liệu"),
-                  uiText("Phân loại / đóng gói"),
-                  "QA",
-                  uiText("Kho thành phẩm"),
-                  uiText("QR / xuất kho"),
-                ].map((s, i) => (
-                  <li key={s}>
-                    <span>{i + 1}</span>
-                    {s}
-                  </li>
-                ))}
-              </ol>
-              <dl className="farm-metrics">
-                {[
-                  [uiText("Chờ tiếp nhận"), pending.length],
-                  [
-                    uiText("Nguyên liệu khả dụng"),
-                    `${number(raw.reduce((n, l) => n + l.availableKg, 0), uiText.locale)} kg`,
-                  ],
-                  [
-                    uiText("Thành phẩm chưa gửi QA"),
-                    finished.filter((l) => l.status === "PACKAGED").length,
-                  ],
-                  [
-                    uiText("Đủ điều kiện xuất"),
-                    `${number(finished.filter((l) => l.commercialEligible).reduce((n, l) => n + l.availableKg, 0), uiText.locale)} kg`,
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{uiText(label)}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <section className="farm-panel">
-                <h2>{uiText("Bước tiếp theo")}</h2>
-                {!pending.length && !raw.length && !finished.length ? (
-                  <Empty>
-                    {uiText("Chưa có bàn giao. Farmer cần gửi yêu cầu từ một lô thu hoạch đến cơ sở này; kho chỉ tăng sau khi bạn xác nhận tiếp nhận. ")}</Empty>
-                ) : (
-                  <div className="packer-next">
-                    {pending.length > 0 && (
-                      <Link
-                        className="farm-button"
-                        href={packerLink("tiep-nhan-dong-goi")}
-                      >
-                        {uiText("Kiểm tra ")}{pending.length} {uiText(" yêu cầu bàn giao ")}</Link>
-                    )}
-                    {raw.some((l) => l.availableKg > 0) && (
-                      <Link
-                        className="farm-button secondary"
-                        href={packerLink("kho-nguyen-lieu")}
-                      >
-                        {uiText("Phân loại nguyên liệu trong kho ")}</Link>
-                    )}
-                    {finished.some((l) => l.status === "PACKAGED") && (
-                      <Link
-                        className="farm-button secondary"
-                        href={packerLink("kiem-dinh-chat-luong")}
-                      >
-                        {uiText("Gửi thành phẩm chưa kiểm định ")}</Link>
-                    )}
-                    {finished.some((l) => l.commercialEligible) && (
-                      <Link
-                        className="farm-button secondary"
-                        href={packerLink("qr-xuat-kho")}
-                      >
-                        {uiText("Chuẩn bị QR / xuất kho ")}</Link>
-                    )}
-                  </div>
-                )}
-              </section>
-              <section className="farm-panel">
-                <h2>{uiText("Nguyên liệu cần xử lý trước")}</h2>
-                
-                <InventoryTable
-                  rows={[...raw]
-                    .filter((l) => l.status === "RECEIVED" && l.availableKg > 0)
-                    .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
-                    .slice(0, 5)}
-                  page="kho-nguyen-lieu"
-                />
-              </section>
-              <section className="farm-panel">
-                <h2>{uiText("Cần đối chiếu")}</h2>
-                <PackerInsights items={data.insights.slice(0, 6)} />
-              </section>
-            </>
-          )}
-          {!["tong-quan", "nhat-ky", "canh-bao-ai"].includes(page) && (
-            <div className="farm-filters">
-              <Field label={uiText("Tìm lô / nguồn gốc")}>
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={uiText("Mã lô, nông hộ, vùng, vị trí…")}
-                />
-              </Field>
-              <Field label={uiText("Trạng thái")}>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="">{uiText("Tất cả trạng thái")}</option>
-                  {Object.entries(inspectionLabels).map(([s, label]) => (
-                    <option key={s} value={s}>
-                      {uiText(label)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={uiText("Nông sản")}>
-                <select value={crop} onChange={(e) => setCrop(e.target.value)}>
-                  <option value="">{uiText("Tất cả nông sản")}</option>
-                  {[...new Set(data.lots.map((l) => l.crop))].map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={uiText("Thu hoạch từ")}>
-                <input
-                  type="date"
-                  value={from}
-                  onChange={(e) => setFrom(e.target.value)}
-                />
-              </Field>
-              <Field label={uiText("Đến ngày")}>
-                <input
-                  type="date"
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                />
-              </Field>
-            </div>
-          )}
-          {page === "tiep-nhan-dong-goi" && (
-            <section className="farm-panel">
-              <h2>{uiText("Yêu cầu bàn giao từ Farmer")}</h2>
-              
-              <PagedTable
-                headers={[
-                  uiText("Bàn giao / nông hộ"),
-                  uiText("Nguồn gốc"),
-                  uiText("Dự kiến"),
-                  uiText("Ngày thu hoạch"),
-                  "Blockchain",
-                  uiText("Trạng thái"),
-                  uiText("Thao tác"),
-                ]}
-                rows={data.lots
-                  .filter((l) => l.handover && match(l))
-                  .map((l) => (
-                    <tr key={l.id}>
-                      <td>
-                        <strong>{l.code}</strong>
-                        <small>{l.handover?.farmer}</small>
-                      </td>
-                      <td>
-                        <Origins lot={l} />
-                      </td>
-                      <td>
-                        {number(l.handover!.expectedKg, uiText.locale)} kg
-                        {l.receipt && (
-                          <small>
-                            {uiText("Nhận ")}{number(l.receipt.receivedKg, uiText.locale)} {uiText(" · Trả")}{" "}
-                            {number(l.receipt.returnedKg, uiText.locale)} {uiText(" · Lệch")}{" "}
-                            {number(l.receipt.lossKg, uiText.locale)} kg
-                          </small>
-                        )}
-                      </td>
-                      <td>{dateLabel(l.harvestDate, uiText.locale)}</td>
-                      <td>
-                        <Chain lot={l} />
-                      </td>
-                      <td>
-                        <PackerStatus status={l.status} />
-                        <small>{l.handover?.responseNote}</small>
-                      </td>
-                      <td>
-                        <Link href={packerLink(page, l.id)}>
-                          {uiText("Kiểm tra hồ sơ ")}</Link>
-                        {l.status === "HANDOVER_PENDING" && (
-                          <div className="farmer-actions">
-                            <Link
-                              className="farm-button"
-                              href={packerLink(page, l.id, "receive")}
-                            >
-                              {uiText("Tiếp nhận ")}</Link>
-                            <Link
-                              className="farm-button secondary"
-                              href={packerLink(page, l.id, "reject")}
-                            >
-                              {uiText("Từ chối ")}</Link>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                empty={uiText("Chưa có yêu cầu phù hợp. Farmer cần gửi bàn giao đến đúng cơ sở này.")}
-              />
-            </section>
-          )}
-          {page === "kho-nguyen-lieu" && (
-            <section className="farm-panel">
-              <h2>{uiText("Tồn kho theo lô nguyên liệu")}</h2>
-              <InventoryTable rows={raw.filter(match)} page={page} />
-            </section>
-          )}
-          {page === "dong-goi" && (
-            <>
-              <section className="farm-panel">
-                <div className="farm-row">
-                  <div>
-                    <h2>{uiText("Nguyên liệu đầu vào")}</h2>
-                    
-                  </div>
-                  <Link
-                    className="farm-button secondary"
-                    href={packerLink(page, undefined, "split")}
-                  >
-                    {uiText("Tách / gộp nguyên liệu ")}</Link>
-                </div>
-                <InventoryTable
-                  rows={raw.filter(
-                    (l) =>
-                      l.status === "RECEIVED" && l.availableKg > 0 && match(l),
-                  )}
-                  page={page}
-                />
-              </section>
-              <section className="farm-panel">
-                <h2>{uiText("Thành phẩm vừa đóng gói")}</h2>
-                <FinishedTable rows={finished.filter(match)} page={page} />
-              </section>
-            </>
-          )}
-          {page === "kiem-dinh-chat-luong" && (
-            <section className="farm-panel">
-              <h2>{uiText("Hồ sơ gửi QA")}</h2>
-              
-              <FinishedTable rows={finished.filter(match)} page={page} />
-            </section>
-          )}
-          {page === "kho-thanh-pham" && (
-            <>
-              <section className="farm-panel">
-                <h2>{uiText("Đủ điều kiện xuất kho")}</h2>
-                <FinishedTable
-                  rows={finished.filter(
-                    (l) => l.commercialEligible && match(l),
-                  )}
-                  page={page}
-                />
-              </section>
-              <section className="farm-panel">
-                <h2>{uiText("Chờ xử lý / đang khóa")}</h2>
-                <FinishedTable
-                  rows={finished.filter(
-                    (l) => !l.commercialEligible && match(l),
-                  )}
-                  page={page}
-                />
-              </section>
-            </>
-          )}
-          {page === "qr-xuat-kho" && (
-            <>
-              <section className="farm-panel">
-                <h2>{uiText("QR thương mại & điều kiện xuất")}</h2>
-                <FinishedTable rows={finished.filter(match)} page={page} />
-              </section>
-              {lot && lot.commercialEligible && (
-                <QrLabel lot={lot} onError={setError} onReload={load} />
-              )}
-              <section className="farm-panel">
-                <h2>{uiText("Lịch sử xuất kho")}</h2>
-                <PagedTable
-                  headers={[
-                    uiText("Lô thành phẩm"),
-                    uiText("Đơn vị nhận"),
-                    uiText("Khối lượng"),
-                    uiText("Đơn vị đóng gói"),
-                    uiText("Thời điểm"),
-                    uiText("Ghi chú"),
-                  ]}
-                  rows={data.dispatches
-                    .filter(
-                      (d) =>
-                        (!lot || d.lotId === lot.id) &&
-                        [d.code, d.recipient, d.note]
-                          .join(" ")
-                          .toLocaleLowerCase("vi")
-                          .includes(normalized),
-                    )
-                    .map((d) => (
-                      <tr key={d.id}>
-                        <td>{d.code}</td>
-                        <td>{d.recipient}</td>
-                        <td>{number(d.kg, uiText.locale)} kg</td>
-                        <td>{d.unitCount ?? uiText("Không áp dụng")}</td>
-                        <td>{formatDateTime(d.date, uiText.locale)}</td>
-                        <td>{d.note}</td>
-                      </tr>
-                    ))}
-                  empty={uiText("Chưa có phiếu xuất kho. Chọn một thành phẩm đã đạt kiểm định và còn tồn.")}
-                />
-              </section>
-            </>
-          )}
-          {page === "canh-bao-ai" && (
-            <>
-              <section className="farm-panel">
-                <div className="farm-row">
-                  <h2>{uiText("Kiểm tra theo dữ liệu kho")}</h2>
-                  <button
-                    className="farm-button"
-                    onClick={summarize}
-                    disabled={aiBusy}
-                  >
-                    {aiBusy ? uiText("Đang tổng hợp…") : uiText("Tổng hợp kho bằng AI")}
-                  </button>
-                </div>
-                
-                <PackerInsights items={data.insights} />
-                {summary && (
-                  <div className="farm-message">
-                    <strong>
-                      {summary.answer
-                        ? uiText("Tổng hợp từ mô hình")
-                        : uiText("Trạng thái mô hình")}
-                    </strong>
-                    <p>{uiText(summary.answer ?? summary.reason)}</p>
-                    <small>
-                      {uiText("Nguồn: ")}{summary.source} {uiText(" · Tối đa 100 lô trong phạm vi ")}</small>
-                  </div>
-                )}
-              </section>
-            </>
-          )}
-          {page === "nhat-ky" && (
-            <section className="farm-panel">
-              <h2>{uiText("Lịch sử thao tác của đơn vị")}</h2>
-              <p>{data.historyLimit} {uiText(" thao tác gần nhất.")}</p>
-              <Field label={uiText("Tìm thao tác")}>
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </Field>
-              <PagedTable
-                headers={[uiText("Ngày giờ"), uiText("Thao tác"), uiText("Mã hồ sơ"), uiText("Nội dung")]}
-                rows={data.history
-                  .filter((h) =>
-                    [h.action, h.recordId, h.reason]
-                      .join(" ")
-                      .toLocaleLowerCase("vi")
-                      .includes(normalized),
-                  )
-                  .map((h) => (
-                    <tr key={h.id}>
-                      <td>{formatDateTime(h.date, uiText.locale)}</td>
-                      <td>{h.action}</td>
-                      <td className="farm-code">{h.recordId}</td>
-                      <td>{h.reason}</td>
-                    </tr>
-                  ))}
-                empty={uiText("Chưa có thao tác.")}
-              />
-            </section>
-          )}
-          {params.get("lot") && !lot && (
-            <p role="alert" className="farm-message error">
-              {uiText("Lô không tồn tại hoặc không thuộc phạm vi cơ sở này. ")}</p>
-          )}
-          {lot && (
-            <PackerDetail
-              key={`${lot.id}-${lot.version}`}
-              lot={lot}
-              data={data}
-              page={page}
-              onReload={load}
-              onError={setError}
-            />
-          )}
-          {action &&
-            [
-              "receive",
-              "reject",
-              "classify",
-              "adjust",
-              "transform",
-              "split",
-              "submit",
-              "dispatch",
-            ].includes(action) && (
-              <PackerForm
-                key={`${action}-${lot?.id}`}
-                action={action}
-                lot={lot}
-                data={data}
-                onClose={close}
-                onSaved={saved}
-              />
-            )}
-        </>
-      )}
-    </div>
-  );
+  const raw = data?.lots.filter(l => l.inCustody && l.inventoryType === "RAW" && l.status !== "HANDOVER_PENDING") ?? [];
+  const finished = data?.lots.filter(l => l.inCustody && l.inventoryType === "FINISHED") ?? [];
+  const pending = data?.lots.filter(l => l.status === "HANDOVER_PENDING") ?? [];
+  const match = (l: PackerLot) => (!status || l.status === status || l.handover?.status === status) && [l.code, l.crop, ...l.origins.flatMap(o => [o.farmer, o.area, o.season, o.lotCode])].join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+  const primary = !canPack ? null : page === "dong-goi" ? packerLink(page, undefined, "transform") : page === "tong-quan" ? packerLink("tiep-nhan-dong-goi") : null;
+  return <div data-tour="workspace" className="farmer-workspace packer-workspace" data-page={page}>
+    <header className="farmer-heading"><h1>{t(packerPages[page])}</h1><div className="farmer-actions"><button className="farm-button secondary" disabled={loading} onClick={() => void load()}>{t("Làm mới")}</button>{primary && !lot && <Link className="farm-button" href={primary}>{t(page === "dong-goi" ? "Tạo mẻ đóng gói" : "Kiểm tra bàn giao")}</Link>}</div></header>
+    {error && <p role="alert" className="farm-message error">{t(error)}</p>}{notice && <p role="status" className="farm-message">{t(notice)}</p>}
+    {!data ? <p role="status">{t("Đang tải…")}</p> : <>
+      {page === "tong-quan" && <>
+        <dl className="farm-metrics">{[
+          ["Chờ tiếp nhận", pending.length, "tiep-nhan-dong-goi"],
+          ["Nguyên liệu khả dụng", `${number(raw.filter(l=>l.inputQuality.status==="APPROVED").reduce((n, l) => n + l.availableKg, 0), t.locale)} kg`, "dong-goi"],
+          ["Chờ kiểm định đầu vào", raw.filter(l=>l.inputQuality.status==="PENDING").length, "kiem-duyet"],
+          ["Chờ kiểm định", finished.filter(l => ["PACKAGED", "QA_PENDING", "QA_REVIEWING", "QA_RETEST_PENDING", "QA_SUPPLEMENT"].includes(l.status)).length, "kho-thanh-pham"],
+        ].map(([label, value, target]) => <div key={label}><dt><Link href={packerLink(String(target))}>{t(String(label))}</Link></dt><dd>{value}</dd></div>)}</dl>
+        {raw.some(l=>l.inputQuality.status!=="APPROVED")&&<section className="farm-panel"><h2>{t("Nguyên liệu cần kiểm định")}</h2><PagedTable headers={[t("Mã lô"),t("Khối lượng"),t("Kết quả đầu vào"),t("Thao tác")]} empty={t("Chưa có hồ sơ.")} rows={raw.filter(l=>l.inputQuality.status!=="APPROVED").map(l=><tr key={l.id}><td>{l.code}</td><td>{number(l.availableKg,t.locale)} kg</td><td>{t(l.inputQuality.status==="REJECTED"?"Không đạt":"Chờ kiểm định")}</td><td><Link href={qLink("kiem-duyet",l.id,5,undefined,undefined,"INPUT")}>{t("Kiểm định đầu vào")}</Link></td></tr>)}/></section>}<section className="farm-panel"><h2>{t("Cần xử lý")}</h2><FinishedTable rows={finished.filter(l => ["PACKAGED", "QA_SUPPLEMENT", "REJECTED", "QUARANTINED", "RECALLED"].includes(l.status)).slice(0, 5)} page="kho-thanh-pham"/></section>
+      </>}
+      {page !== "tong-quan" && !lot && <div className="farm-filters"><Field label={t("Tìm lô / nguồn gốc")}><input value={query} onChange={e => setQuery(e.target.value)}/></Field><Field label={t("Trạng thái")}><select value={status} onChange={e => setStatus(e.target.value)}><option value="">{t("Tất cả")}</option>{Object.entries(inspectionLabels).map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}</select></Field></div>}
+      {page === "tiep-nhan-dong-goi" && !lot && <PagedTable headers={[t("Mã bàn giao"), t("Nguồn gốc"), t("Dự kiến"), t("Trạng thái"), t("Thao tác")]} empty={t("Chưa có yêu cầu bàn giao.")} rows={data.lots.filter(l => l.handover && match(l)).map(l => <tr key={l.id}><td><Link href={packerLink(page, l.id)}>{l.code}</Link><small>{l.handover!.farmer}</small></td><td><Origins lot={l}/></td><td>{number(l.handover!.expectedKg, t.locale)} kg</td><td><PackerStatus status={l.status}/></td><td><Link className="farm-button secondary" href={packerLink(page, l.id)}>{t("Kiểm tra hồ sơ")}</Link></td></tr>)}/>}
+      {page === "dong-goi" && !lot && <section className="farm-panel"><h2>{t("Nguyên liệu đã tiếp nhận")}</h2><InventoryTable rows={raw.filter(match)} page={page}/>{canPack&&<details className="workflow-advanced"><summary>{t("Tách / gộp nguyên liệu")}</summary><Link className="farm-button secondary" href={packerLink(page, undefined, "split")}>{t("Tách / gộp nguyên liệu")}</Link></details>}</section>}
+      {page === "kho-thanh-pham" && !lot && <FinishedTable rows={finished.filter(match)} page={page}/>}
+      {params.get("lot") && !lot && <p role="alert">{t("Lô không tồn tại hoặc không thuộc phạm vi cơ sở này.")}</p>}
+      {lot && <>
+        <section className="workflow-object-toolbar"><div><strong>{lot.code}</strong> · <PackerStatus status={lot.status}/><small>{t(verificationLabel(lot.blockchain.status))}</small><p>{t(lot.commercialEligible ? (lot.qr?"QR đã sẵn sàng. Tải tem hoặc ghi nhận xuất hàng.":"Bước tiếp theo: phát hành QR hoặc xuất hàng.") : lot.commercialReason)}</p></div><div className="farmer-actions">
+          {canPack && lot.status === "HANDOVER_PENDING" && <><Link className="farm-button" href={packerLink(page, lot.id, "receive")}>{t("Tiếp nhận")}</Link><Link className="farm-button secondary" href={packerLink(page, lot.id, "reject")}>{t("Từ chối")}</Link></>}
+          {canPack && lot.inputQuality.status === "APPROVED" && lot.inventoryType === "RAW" && lot.status === "RECEIVED" && lot.availableKg > 0 && <Link className="farm-button" href={packerLink("dong-goi", lot.id, "transform")}>{t("Đóng gói")}</Link>}
+          {canPack && lot.kind === "FINISHED" && !lot.packingReleaseEligible && ["PACKAGED", "REJECTED", "QA_SUPPLEMENT"].includes(lot.status) && <Link className="farm-button" href={packerLink("kho-thanh-pham", lot.id, "submit")}>{t(lot.status === "PACKAGED" ? "Chuyển kiểm định" : "Bổ sung hồ sơ kiểm định")}</Link>}
+          {canPack && lot.commercialEligible && lot.qr && lot.availableKg > 0 && <Link className="farm-button" href={packerLink(page, lot.id, "dispatch")}>{t("Xuất kho")}</Link>}
+          {canInspect&&!lot.packingReleaseEligible&&lot.kind==="FINISHED"&&["QA_PENDING","QA_REVIEWING","QA_RETEST_PENDING"].includes(lot.status)&&<Link className="farm-button" href={qLink("kiem-duyet",lot.id,5,undefined,undefined,"FINISHED")}>{t(lot.status==="QA_REVIEWING"?"Hoàn tất kiểm định thành phẩm":"Tiếp nhận kiểm định thành phẩm")}</Link>}
+          {lot.commercialEligible||lot.packingReleaseEligible?<a className="farm-button secondary" href="#lot-qr">{t(lot.qr?"Xem / tải QR":"Phát hành QR")}</a>:canPack&&lot.kind==="FINISHED"&&<button type="button" className="farm-button secondary" disabled title={t(lot.commercialReason)}>{t("Phát hành QR")}</button>}
+          {canPack && lot.inventoryType === "RAW" && lot.status === "RECEIVED" && <details className="workflow-more"><summary>{t("Thao tác khác")}</summary><Link href={packerLink(page, lot.id, "classify")}>{t("Phân loại")}</Link><Link href={packerLink(page, lot.id, "adjust")}>{t("Điều chỉnh tồn")}</Link></details>}
+        </div></section>
+        {lot.inventoryType === "RAW" && lot.status === "RECEIVED" && <Link className="farm-button secondary" href={qLink("kiem-duyet",lot.id,0,undefined,undefined,"INPUT")}>{t("Kiểm định đầu vào")}</Link>}
+        {lot.kind === "FINISHED" && canInspect && !["QA_PENDING","QA_REVIEWING","QA_RETEST_PENDING"].includes(lot.status) && <Link className="farm-button secondary" href={qLink("kiem-duyet",lot.id,0,undefined,undefined,"FINISHED")}>{t("Kiểm định thành phẩm")}</Link>}
+        {(lot.commercialEligible || lot.packingReleaseEligible) && <QrLabel canIssue={canPack} lot={lot} onError={setError} onReload={load}/>}
+        <PackerDetail readOnly={!canPack} key={`${lot.id}-${lot.version}`} lot={lot} data={data} page={page} onReload={load} onError={setError}/>
+      </>}
+      {page === "kho-thanh-pham" && <details className="farm-panel" open={params.get("view") === "history"}><summary>{t("Lịch sử xuất kho và hoạt động")}</summary><PagedTable headers={[t("Mã lô"), t("Đơn vị nhận"), t("Khối lượng"), t("Thời điểm")]} empty={t("Chưa có phiếu xuất kho.")} rows={data.dispatches.filter(d => !lot || d.lotId === lot.id).map(d => <tr key={d.id}><td>{d.code}</td><td>{d.recipient}</td><td>{number(d.kg, t.locale)} kg</td><td>{formatDateTime(d.date, t.locale)}</td></tr>)}/><PagedTable headers={[t("Thời gian"), t("Thao tác"), t("Nội dung")]} empty={t("Chưa có thao tác.")} rows={data.history.filter(h => !lot || h.recordId === lot.id).map(h => <tr key={h.id}><td>{formatDateTime(h.date, t.locale)}</td><td>{h.action}</td><td>{h.reason}</td></tr>)}/></details>}
+      {canPack && action && ["receive", "reject", "classify", "adjust", "transform", "split", "submit", "dispatch"].includes(action) && <PackerForm key={`${action}-${lot?.id}`} action={action} lot={lot} data={data} onClose={close} onSaved={saved}/>}
+    </>}
+  </div>;
 }
 
 export function PackerStatus({ status }: { status: string }) {
@@ -649,6 +133,8 @@ export function Chain({ lot }: { lot: PackerLot }) {
 }
 function InventoryTable({ rows, page }: { rows: PackerLot[]; page: string }) {
   const uiText = useT();
+  const {data:dashboard}=useDashboard();
+  const canPack=hasWorkspaceRole(dashboard.user,"PACKER");
   return (
     <PagedTable
       headers={[
@@ -664,7 +150,7 @@ function InventoryTable({ rows, page }: { rows: PackerLot[]; page: string }) {
       rows={rows.map((l) => (
         <tr key={l.id}>
           <td>
-            <strong>{l.code}</strong>
+            <Link href={packerLink(page, l.id)}>{l.code}</Link>
             <Origins lot={l} />
           </td>
           <td>{formatDateTime(l.receivedAt, uiText.locale)}</td>
@@ -680,16 +166,12 @@ function InventoryTable({ rows, page }: { rows: PackerLot[]; page: string }) {
           </td>
           <td>
             <PackerStatus status={l.status} />
+            {l.inventoryType==="RAW"&&<small>{uiText(l.inputQuality.status==="APPROVED"?"Đạt kiểm định đầu vào":l.inputQuality.status==="REJECTED"?"Không đạt kiểm định đầu vào":"Chờ kiểm định đầu vào")}</small>}
           </td>
           <td>
             <Link href={packerLink(page, l.id)}>{uiText("Hồ sơ & phả hệ")}</Link>
-            {l.status === "RECEIVED" && (
+            {l.status === "RECEIVED" && canPack && l.inputQuality.status === "APPROVED" && (
               <div className="farmer-actions">
-                <Link
-                  className="farm-button secondary"
-                  href={packerLink(page, l.id, "classify")}
-                >
-                  {uiText("Phân loại / vị trí ")}</Link>
                 {l.availableKg > 0 && (
                   <Link
                     className="farm-button"
@@ -697,8 +179,7 @@ function InventoryTable({ rows, page }: { rows: PackerLot[]; page: string }) {
                   >
                     {uiText("Đóng gói ")}</Link>
                 )}
-                <Link href={packerLink(page, l.id, "adjust")}>
-                  {uiText("Điều chỉnh tồn ")}</Link>
+
               </div>
             )}
           </td>
@@ -710,6 +191,8 @@ function InventoryTable({ rows, page }: { rows: PackerLot[]; page: string }) {
 }
 function FinishedTable({ rows, page }: { rows: PackerLot[]; page: string }) {
   const uiText = useT();
+  const {data:dashboard}=useDashboard();
+  const canPack=hasWorkspaceRole(dashboard.user,"PACKER");
   return (
     <PagedTable
       headers={[
@@ -723,7 +206,7 @@ function FinishedTable({ rows, page }: { rows: PackerLot[]; page: string }) {
       rows={rows.map((l) => (
         <tr key={l.id}>
           <td>
-            <strong>{l.code}</strong>
+            <Link href={packerLink(page, l.id)}>{l.code}</Link>
             <Origins lot={l} />
           </td>
           <td>
@@ -743,23 +226,24 @@ function FinishedTable({ rows, page }: { rows: PackerLot[]; page: string }) {
           </td>
           <td>
             <PackerStatus status={l.status} />
+            {l.inventoryType==="RAW"&&<small>{uiText(l.inputQuality.status==="APPROVED"?"Đạt kiểm định đầu vào":l.inputQuality.status==="REJECTED"?"Không đạt kiểm định đầu vào":"Chờ kiểm định đầu vào")}</small>}
           </td>
           <td>{uiText(l.commercialReason)}</td>
           <td>
             <Link href={packerLink(page, l.id)}>{uiText("Hồ sơ & phả hệ")}</Link>
-            {l.kind === "FINISHED" &&
+            {canPack && l.kind === "FINISHED" && !l.packingReleaseEligible &&
               ["PACKAGED", "REJECTED", "QA_SUPPLEMENT"].includes(l.status) && (
                 <Link
                   className="farm-button"
-                  href={packerLink("kiem-dinh-chat-luong", l.id, "submit")}
+                  href={packerLink("kho-thanh-pham", l.id, "submit")}
                 >
-                  {l.status === "PACKAGED" ? uiText("Gửi QA") : uiText("Bổ sung / gửi lại QA")}
+                  {l.status === "PACKAGED" ? uiText("Chuyển kiểm định") : uiText("Bổ sung hồ sơ kiểm định")}
                 </Link>
               )}
-            {l.commercialEligible && (
+            {(l.commercialEligible || l.packingReleaseEligible) && (
               <div className="farmer-actions">
                 <Link href={packerLink("qr-xuat-kho", l.id)}>{uiText("Xem QR")}</Link>
-                {l.availableKg > 0 && (
+                {canPack && l.availableKg > 0 && l.qr && (
                   <Link
                     className="farm-button"
                     href={packerLink("qr-xuat-kho", l.id, "dispatch")}
@@ -773,21 +257,5 @@ function FinishedTable({ rows, page }: { rows: PackerLot[]; page: string }) {
       ))}
       empty={uiText("Chưa có thành phẩm phù hợp. Tạo mẻ đóng gói từ kho nguyên liệu trước.")}
     />
-  );
-}
-function PackerInsights({ items }: { items: PackerData["insights"] }) {
-  const uiText = useT();
-  return items.length ? (
-    <ul className="farm-insights">
-      {items.map((i) => (
-        <li key={i.id}>
-          <span className="farm-badge">{uiText("Quy tắc")}</span>{" "}
-          <Link href={packerLink("canh-bao-ai", i.lotId)}>{uiText(i.message)}</Link>
-          <small>{uiText("Căn cứ: ")}{i.evidence.join(", ")}</small>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className="farm-note">{uiText("Không có cảnh báo.")}</p>
   );
 }

@@ -1,8 +1,10 @@
+import { consolidatedHref, isDashboardPage } from "./rbac";
 import type { PackerLot, WorkflowDetails } from "./packer";
 export const qualityPages: Record<string, string> = {
+  "ho-so-qa": "Hồ sơ chất lượng",
   "tong-quan": "Tổng quan QA",
   "yeu-cau-kiem-dinh": "Yêu cầu kiểm định",
-  "kiem-duyet": "Kiểm định & đánh giá",
+  "kiem-duyet": "Kiểm định",
   "truy-vet-nguon-goc": "Truy vết nguồn gốc",
   "canh-bao-ai": "Cảnh báo AI",
   "chung-nhan": "Chứng nhận",
@@ -24,6 +26,8 @@ export const qaLabels: Record<string, string> = {
   DRAFT: "Đang lập hồ sơ",
   ISSUED: "Đã ban hành",
   ISSUED_COMPAT: "Đã đánh giá hồ sơ (API cũ)",
+  CANCELLED: "Đã hủy yêu cầu",
+  INPUT_APPROVAL_INHERITED: "Kế thừa kiểm định đầu vào",
   LOW: "Thấp",
   NORMAL: "Bình thường",
   HIGH: "Cao",
@@ -53,13 +57,15 @@ export const qLink = (
   tab?: number,
   action?: string,
   report?: string,
+  stage?: string,
 ) => {
   const p = new URLSearchParams();
   if (lot) p.set("lot", lot);
   if (tab !== undefined) p.set("tab", String(tab));
   if (action) p.set("action", action);
   if (report) p.set("report", report);
-  return `/dashboard/${page}${p.size ? "?" + p : ""}`;
+  if (stage && !["ho-so-qa","chung-nhan","cach-ly-thu-hoi","nhat-ky"].includes(page)) p.set("stage",stage.toLowerCase());
+  return isDashboardPage(page) ? consolidatedHref("QA", page, p.toString()) : "/dashboard/kiem-duyet";
 };
 export type Criterion = {
   id: string;
@@ -106,6 +112,7 @@ export type InspectionDraft = {
   evidence_ids: string[];
 };
 export type QaRequest = {
+  stage: "INPUT"|"FINISHED";
   id: string;
   lot: PackerLot;
   version: number;
@@ -122,6 +129,7 @@ export type QaRequest = {
   draft: InspectionDraft | null;
 };
 export type QaReport = {
+  stage: "INPUT"|"FINISHED";
   id: string;
   lotId: string;
   inspectionId: string | null;

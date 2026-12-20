@@ -49,6 +49,16 @@ try {
   await context('session-farmer');
   await pg.query(`INSERT INTO lot_transformation(transformation_id,performed_by_user_id,transformation_type,performed_at,note) VALUES('farmer-allocation-rls','farmer-demo','FARMER_ALLOCATION',now(),'Synthetic permission check')`);checks++;
   await context('session-packer');
+  assert.equal((await pg.query(`SELECT farmchain_private.has_role('QA') AS allowed`)).rows[0].allowed,true);checks++;
+  await assert.rejects(pg.query(`INSERT INTO user_role_assignment(user_id,role_id,organization_id,status,created_at,updated_at) VALUES('packer-demo','role-admin','org-packer','ACTIVE',now(),now())`));checks++;
+  await pg.exec("RESET ROLE; UPDATE user_account SET organization_id='org-other' WHERE user_id='packer-demo';");
+  await context('session-packer');
+  assert.equal((await pg.query(`SELECT farmchain_private.has_role('QA') AS allowed`)).rows[0].allowed,false);checks++;
+  await pg.exec("RESET ROLE; UPDATE user_account SET organization_id='org-packer',role_id='role-customer' WHERE user_id='packer-demo';");
+  await context('session-packer');
+  assert.equal((await pg.query(`SELECT farmchain_private.has_role('QA') AS allowed`)).rows[0].allowed,false);checks++;
+  await pg.exec("RESET ROLE; UPDATE user_account SET role_id='role-packer' WHERE user_id='packer-demo';");
+  await context('session-packer');
   assert.equal((await pg.query(`SELECT count(*)::int AS n FROM harvest_lot WHERE lot_id='lot-xoai-003'`)).rows[0].n,1);checks++;
   assert.equal((await pg.query(`SELECT count(*)::int AS n FROM harvest_lot WHERE lot_id='lot-xoai-004'`)).rows[0].n,0);checks++;
   await context('session-qa');
@@ -61,6 +71,7 @@ try {
   assert.equal((await pg.query(`SELECT count(*)::int AS n FROM harvest_lot WHERE lot_id='lot-xoai-004'`)).rows[0].n,1);checks++;
   assert.equal((await pg.query(`UPDATE harvest_lot SET available_kg=1 WHERE lot_id='lot-xoai-004' RETURNING lot_id`)).rows.length,0);checks++;
   await pg.query(`UPDATE lot_handover SET status='ACCEPTED' WHERE handover_id='wms-handover-rls'`);checks++;
+  assert.equal((await pg.query(`SELECT farmchain_private.role_code() AS code`)).rows[0].code,'PACKER');
   await pg.query(`INSERT INTO batch_edge(edge_id,transformation_id,parent_id,child_id,quantity_kg) VALUES('wms-edge-rls','farmer-allocation-rls','lot-xoai-004','wms-transfer-rls',5)`);checks++;
   await pg.query(`UPDATE harvest_lot SET custodian_org_id='org-packer',available_kg=5,status='RECEIVED' WHERE lot_id='wms-transfer-rls'`);checks++;
   await pg.exec('RESET ROLE');

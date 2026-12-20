@@ -20,6 +20,7 @@ from .models import (
     LotTransformationDetail,
     StockDispatch,
     QRCode,
+    LotCultivationLog,
 )
 
 
@@ -86,6 +87,13 @@ def origins_json(db, lot):
     return result
 
 
+def cultivation_log_ids(db, lot):
+    # Pending handovers already share the source dossier, before a physical edge
+    # is created on receipt. Do not infer logs from unrelated seasons/areas.
+    ids = [source.lot_id for source in origin_lots(db, lot)]
+    return {link.log_id for link in db.query(LotCultivationLog).filter(LotCultivationLog.lot_id.in_(ids))}
+
+
 def assert_not_blocked(db, lot):
     if any(p.status in {"RECALLED", "QUARANTINED"} for p in origin_lots(db, lot)):
         raise HTTPException(409, "Lô hoặc nguồn nguyên liệu bị thu hồi/cách ly.")
@@ -97,7 +105,7 @@ def assert_not_blocked(db, lot):
 def commercial_check(db, lot, require_qr=True):
     if lot.status != "APPROVED":
         raise HTTPException(
-            409, "Chỉ lô được QA phê duyệt mới đủ điều kiện QR thương mại/xuất kho."
+            409, "Chỉ lô đủ điều kiện chất lượng mới được phát hành QR hoặc xuất kho."
         )
     assert_not_blocked(db, lot)
     if require_qr:

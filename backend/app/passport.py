@@ -1,6 +1,7 @@
 """One allowlisted public projection reused by QR, customer AI and downloads."""
 
 from fastapi import HTTPException
+from .qr_links import published_qr_url
 from .api_common import as_iso, as_number, STATUS_LABELS, loss_for
 from .models import (
     HarvestLot,
@@ -21,6 +22,7 @@ from .models import (
     BatchEdge,
     LotDocument,
     FileAsset,
+    CultivationActivityAttachment,
 )
 from .workflow import descendants
 from .blockchain import verify_record
@@ -45,9 +47,13 @@ TITLES = {
     "RECEIVED": "Tiếp nhận",
     "PACKAGED": "Hoàn tất đóng gói",
     "PACKAGING": "Tạo lô thành phẩm",
+    "PACKING_RELEASED": "Phát hành thành phẩm sau kiểm định đầu vào",
     "CLASSIFIED": "Phân loại nguyên liệu",
     "QA_SUBMITTED": "Gửi hồ sơ kiểm định",
     "QA_STARTED": "Bắt đầu kiểm định",
+    "INPUT_QA_APPROVED": "Kiểm định đầu vào đạt",
+    "INPUT_QA_REJECTED": "Kiểm định đầu vào không đạt",
+    "INPUT_QA_RETEST": "Tái kiểm định đầu vào",
     "QA_APPROVED": "QA phê duyệt",
     "QA_REJECTED": "QA từ chối",
     "SPLIT": "Tách lô",
@@ -82,8 +88,8 @@ def build_passport(db, qr):
     area = db.get(PlantingArea, lot.area_id)
     crop = db.get(CropType, area.crop_type_id) if area else None
     org = db.get(Organization, area.organization_id) if area else None
-    product = db.get(GS1Product, qr.product_id)
-    if not area or not crop or not org or not product:
+    product = db.get(GS1Product, qr.product_id) if qr.product_id else None
+    if not area or not crop or not org or (qr.product_id and not product):
         raise HTTPException(409, "Hồ sơ thiếu dữ liệu nguồn bắt buộc.")
     loss = loss_for(db, lot.lot_id)
     log_ids = {
@@ -188,9 +194,19 @@ def build_passport(db, qr):
     documents = (
         db.query(FileAsset, LotDocument)
         .join(LotDocument, LotDocument.file_id == FileAsset.file_id)
-        .filter(LotDocument.lot_id == lot.lot_id, LotDocument.is_public.is_(True))
+        .filter(LotDocument.lot_id.in_(source_ids), LotDocument.is_public.is_(True))
         .all()
     )
+    documents = list({f.file_id: (f, d) for f, d in documents}.values())
+    activity_files = {}
+    if activities:
+        for f, attachment in (db.query(FileAsset, CultivationActivityAttachment)
+            .join(CultivationActivityAttachment, CultivationActivityAttachment.file_id == FileAsset.file_id)
+            .filter(CultivationActivityAttachment.activity_id.in_([a.activity_id for a in activities]),
+                    CultivationActivityAttachment.is_public.is_(True))):
+            activity_files.setdefault(attachment.activity_id, []).append({
+                "id": f.file_id, "mimeType": f.mime_type,
+                "url": f"/api/public/trace/{lot.lot_code}/files/{f.file_id}"})
     edges = (
         db.query(BatchEdge)
         .filter(BatchEdge.parent_id.in_(source_ids), BatchEdge.child_id.in_(source_ids))
@@ -200,7 +216,7 @@ def build_passport(db, qr):
         "passportVersion": "1",
         "checkedAt": as_iso(utcnow()),
         "code": lot.lot_code,
-        "name": product.product_name,
+        "name": product.product_name if product else crop.crop_name,
         "crop": crop.crop_name,
         "status": lot.status,
         "statusLabel": STATUS_LABELS.get(lot.status, lot.status),
@@ -229,6 +245,7 @@ def build_passport(db, qr):
                     "unit_count",
                     "packaged_at",
                     "expiry_date",
+                    "grade",
                 ]
             }
             if lot.packaging_json
@@ -244,6 +261,11 @@ def build_passport(db, qr):
             for f, d in documents
         ],
         "organization": org.name,
+        "packingFacility": {"name":db.get(Organization,lot.custodian_org_id).name} if lot.custodian_org_id and db.get(Organization,lot.custodian_org_id) else None,
+        "grading": {
+            "finished":lot.quality_grade or (lot.packaging_json or {}).get("grade"),
+            "sources":[{"code":n.lot_code,"areaId":n.area_id,"grade":n.initial_quality} for n in source_lots if n.kind=="HARVEST"],
+        },
         "growingArea": {
             "code": area.area_id,
             "name": area.area_name,
@@ -285,8 +307,10 @@ def build_passport(db, qr):
                 "detail": effective_detail(db, a)
                 if allowed("CULTIVATION_ACTIVITY", "activity_detail")
                 else "",
+                "data":{k:v for k,v in (a.activity_data_json or {}).items() if k in {"product","amount","unit","method","area_ha"}} if allowed("CULTIVATION_ACTIVITY","activity_detail") else {},
                 "occurredAt": as_iso(a.activity_at),
                 "actor": db.get(Organization, db.get(PlantingArea, db.get(CultivationLog, a.log_id).area_id).organization_id).name,
+                "files": activity_files.get(a.activity_id, []),
             }
             for a in activities
             if allowed("CULTIVATION_ACTIVITY", "activity_type")
@@ -352,5 +376,5 @@ def build_passport(db, qr):
         "privacy": "Thông tin công khai theo danh mục trường được cấp quyền; không công khai tài khoản và thông tin liên hệ.",
         "isDemo": lot.created_by_user_id.endswith("-demo"),
         "qrUrl": f"/api/public/trace/{lot.lot_code}/qr.svg",
-        "traceUrl": qr.canonical_uri,
+        "traceUrl": published_qr_url(qr.canonical_uri, qr.batch_code),
     }

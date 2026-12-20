@@ -1,14 +1,16 @@
 "use client";
 import { useT } from "@/components/language-provider";
 import Link from "next/link";
+import { recordLabel } from "@/lib/record-labels";
 import { translateUi, type UiLocale } from "@/lib/i18n";
 import { useState, type FormEvent } from "react";
-import { api, formatDateTime } from "@/lib/api";
+import { api, formatDateTime, hasWorkspaceRole } from "@/lib/api";
 import { number } from "@/lib/farmer";
-import { inspectionLabels, errorText, type PackerLot } from "@/lib/packer";
+import { verificationLabel } from "@/lib/customer";
+import { inspectionLabels, errorText, packerLink, type PackerLot } from "@/lib/packer";
 import {
   qaTabs,
-  qLink,
+  qLink as baseQLink,
   qaLabels,
   type QaDossier,
   type QaRequest,
@@ -20,7 +22,8 @@ import { Field, Empty, PagedTable } from "./farmer-ui";
 import { useDashboard } from "./dashboard-context";
 import { LotEvidence } from "./farmer-evidence";
 import { QaInspectionEditor } from "./quality-editor";
-import { QaPolygon } from "./quality-genealogy";
+import { QaGenealogy, QaPolygon } from "./quality-genealogy";
+const qLink=baseQLink;
 
 function downloadReport(r: QaReport, locale: UiLocale) {
   const label = (text: string) => translateUi(text, locale);
@@ -71,13 +74,15 @@ export function QaReportList({
   isAdmin?: boolean;
 }) {
   const uiText = useT();
+  const {data:dashboard}=useDashboard();
+  const canInspect=hasWorkspaceRole(dashboard.user,"QA");
   return reports.length ? (
     <div>
       {reports.map((r) => (
         <article className="qa-report" key={r.id}>
           <details>
             <summary>
-              {lots.find((l) => l.id === r.lotId)?.code || r.lotId} ·{" "}
+              {lots.find((l) => l.id === r.lotId)?.code || r.lotId} · {uiText(r.stage==="INPUT"?"Đầu vào":"Thành phẩm")} ·{" "}
               {uiText(qaLabels[r.decision] || r.decision)} ·{" "}
               {formatDateTime(r.issuedAt, uiText.locale)}
             </summary>
@@ -91,21 +96,21 @@ export function QaReportList({
             </p>
             {r.snapshot.checklist && (
               <p>
-                {uiText("Tiêu chuẩn: ")}{r.snapshot.checklist.standard} · v
+                {uiText("Tiêu chuẩn: ")}{recordLabel(r.snapshot.checklist.standard)} · v
                 {r.snapshot.checklist.version}
-                <small>{r.snapshot.checklist.source}</small>
+                <small>{r.snapshot.checklist.source ? recordLabel(r.snapshot.checklist.source) : ""}</small>
               </p>
             )}
             {r.snapshot.mode === "COMPAT_DOCUMENT_REVIEW" && (
               <p>{uiText("Chỉ đánh giá hồ sơ; chưa có kết quả đo hoặc xét nghiệm.")}</p>
             )}
             {r.snapshot.correction && (
-              <p>{uiText("Đính chính: ")}{r.snapshot.correction}</p>
+              <p>{uiText("Đính chính: ")}{recordLabel(r.snapshot.correction)}</p>
             )}
             {r.snapshot.samples?.map((s) => (
               <section key={s.code}>
                 <h4>
-                  {uiText("Mẫu ")}{s.code} {uiText(" · Ngày lấy mẫu ")}{s.sampled_on}
+                  {uiText("Mẫu ")}{recordLabel(s.code)} {uiText(" · Ngày lấy mẫu ")}{s.sampled_on}
                 </h4>
                 <PagedTable
                   headers={[
@@ -120,33 +125,31 @@ export function QaReportList({
                   rows={s.results.map((v) => (
                     <tr key={v.item_id}>
                       <td>
-                        {r.snapshot.checklist?.items.find(
-                          (i) => i.id === v.item_id,
-                        )?.text || v.item_id}
+                        {recordLabel(r.snapshot.checklist?.items.find((i) => i.id === v.item_id)?.text || v.item_id)}
                       </td>
                       <td>
-                        {v.actual_value} {v.unit}
+                        {recordLabel(v.actual_value || "")} {v.unit}
                       </td>
-                      <td>{v.method}</td>
+                      <td>{recordLabel(v.method || "")}</td>
                       <td>
                         {v.threshold || uiText("Theo hồ sơ")}
-                        <small>{v.reference}</small>
+                        <small>{recordLabel(v.reference || "")}</small>
                       </td>
                       <td>{uiText(qaLabels[v.assessment] || v.assessment)}</td>
-                      <td>{v.comment}</td>
+                      <td>{recordLabel(v.comment || "")}</td>
                     </tr>
                   ))}
                 />
               </section>
             ))}
-            {r.snapshot.comment && <p>{uiText("Nhận xét: ")}{r.snapshot.comment}</p>}
+            {r.snapshot.comment && <p>{uiText("Nhận xét: ")}{recordLabel(r.snapshot.comment)}</p>}
             {r.snapshot.affectedLotIds && (
               <p>{uiText("Các lô liên quan: ")}{r.snapshot.affectedLotIds.join(", ")}</p>
             )}
             <div className="farmer-actions">
               <Link
                 className="farm-button secondary"
-                href={qLink("kiem-duyet", r.lotId, 5)}
+                href={qLink("kiem-duyet", r.lotId, 5,undefined,undefined,r.stage)}
               >
                 {uiText("Mở hồ sơ và kết quả ")}</Link>
               <button
@@ -154,7 +157,7 @@ export function QaReportList({
                 onClick={() => downloadReport(r, uiText.locale)}
               >
                 {uiText("Tải báo cáo nội bộ ")}</button>
-              {!isAdmin &&
+              {!isAdmin && canInspect &&
                 ["APPROVED", "REJECTED", "AMENDMENT"].includes(r.decision) && (
                   <Link
                     className="farm-button secondary"
@@ -192,6 +195,8 @@ function QaAlertReview({
   onReload: (s?: string) => Promise<void>;
 }) {
   const uiText = useT();
+  const {data:dashboard}=useDashboard();
+  const canReview=hasWorkspaceRole(dashboard.user,"QA")||dashboard.user.role==="ADMIN";
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function review(e: FormEvent<HTMLFormElement>) {
@@ -254,7 +259,7 @@ function QaAlertReview({
         {alert.reviewNote && ` · ${alert.reviewNote}`}
         {alert.reviewedAt && ` · ${formatDateTime(alert.reviewedAt, uiText.locale)}`}
       </p>
-      <form onSubmit={review}>
+      {canReview&&<form onSubmit={review}>
         <Field label={uiText(`Đánh giá cảnh báo ${alert.id}`)}>
           <select
             name="status"
@@ -283,7 +288,7 @@ function QaAlertReview({
         <button className="farm-button secondary" disabled={busy}>
           {busy ? uiText("Đang lưu…") : uiText("Lưu đánh giá cảnh báo")}
         </button>
-      </form>
+      </form>}
       {error && <p role="alert">{uiText(error)}</p>}
     </article>
   );
@@ -391,6 +396,8 @@ export function QaDossierView({
   const uiText = useT();
   const { data: dashboard } = useDashboard();
   const lot = detail.lot;
+  const canInspect=hasWorkspaceRole(dashboard.user,"QA");
+  const qLink=(p="kiem-duyet",id?:string,tab?:number,action?:string,report?:string)=>baseQLink(p,id,tab,action,report,lot.inventoryType==="RAW"?"INPUT":"FINISHED");
   const checklist = data.checklists.find((c) => c.id === request?.checklistId);
   const [verification, setVerification] = useState<{
       events: {
@@ -429,20 +436,21 @@ export function QaDossierView({
         <Link className="farm-button secondary" href={qLink(page)}>
           {uiText("Đóng hồ sơ ")}</Link>
       </div>
+      <details className="workflow-advanced"><summary>{uiText(verificationLabel(lot.blockchain.status))}</summary><Link href={qLink(page, lot.id, 7)}>{uiText("Xem chi tiết Blockchain")}</Link><p>{uiText(lot.blockchain.status)}</p></details>
       <nav className="qa-tabs" aria-label={uiText("Các phần hồ sơ kiểm định")}>
-        {qaTabs.map((name, index) => (
+        {[0, 1, 5, 6].map((index) => (
           <Link
-            key={name}
+            key={index}
             href={qLink(page, lot.id, index)}
-            aria-current={tab === index ? "page" : undefined}
+            aria-current={(index === 1 ? [1, 2, 3, 4].includes(tab) : tab === index) ? "page" : undefined}
           >
-            {uiText(name)}
+            {uiText(index === 1 ? "Nguồn gốc & hành trình" : qaTabs[index])}
           </Link>
         ))}
       </nav>
       {tab === 0 && (
         <>
-          <dl className="farm-metrics">
+          <dl data-tour="qa-overview" className="farm-metrics">
             <div>
               <dt>{uiText("Khối lượng thành phẩm")}</dt>
               <dd>{number(lot.quantityKg, uiText.locale)} kg</dd>
@@ -466,14 +474,14 @@ export function QaDossierView({
               ? formatDateTime(lot.packaging.packaged_at, uiText.locale)
               : uiText("Chưa khai báo")}{" "}
             {uiText("· Nguồn: ")}{lot.origins.length} {uiText(" lô thu hoạch. ")}</p>
-          {request?.status === "QUEUED" && (
+           {canInspect && request?.status === "QUEUED" && (
             <Link
               className="farm-button"
               href={qLink(page, lot.id, 5, "accept")}
             >
               {uiText("Tiếp nhận & phân công ")}</Link>
           )}
-          {request?.status === "DRAFT" && (
+          {canInspect && request?.status === "DRAFT" && (
             <Link className="farm-button" href={qLink(page, lot.id, 5)}>
               {uiText("Tiếp tục nhập kết quả ")}</Link>
           )}
@@ -491,7 +499,8 @@ export function QaDossierView({
           />
         </>
       )}
-      {tab === 1 && (
+      {[1, 2, 3, 4].includes(tab) && <details data-tour="qa-origins"><summary>{uiText("Truy vết các lô liên quan")}</summary><QaGenealogy lotId={lot.id}/></details>}
+      {[1, 2, 3, 4].includes(tab) && (
         <>
           <PagedTable
             headers={[
@@ -526,9 +535,9 @@ export function QaDossierView({
           ))}
         </>
       )}
-      {tab === 2 && (
+      {[1, 2, 3, 4].includes(tab) && (
         <>
-          <h3>{uiText("Nhật ký từ Farmer, không nhập lại")}</h3>
+          <h3 data-tour="qa-cultivation">{uiText("Nhật ký từ Farmer, không nhập lại")}</h3>
           <PagedTable
             headers={[uiText("Ngày giờ"), uiText("Hoạt động"), uiText("Mùa vụ"), uiText("Nội dung / dữ liệu")]}
             empty={uiText("Nguồn chưa có nhật ký liên kết; QA có thể yêu cầu bổ sung.")}
@@ -558,9 +567,9 @@ export function QaDossierView({
           />
         </>
       )}
-      {tab === 3 && (
+      {[1, 2, 3, 4].includes(tab) && (
         <>
-          <h3>{uiText("Lịch sử các lô thu hoạch gốc")}</h3>
+          <h3 data-tour="qa-harvests">{uiText("Lịch sử các lô thu hoạch gốc")}</h3>
           <PagedTable
             headers={[
               uiText("Lô"),
@@ -585,9 +594,9 @@ export function QaDossierView({
           />
         </>
       )}
-      {tab === 4 && (
+      {[1, 2, 3, 4].includes(tab) && (
         <>
-          <h3>{uiText("Tiếp nhận từ Farmer")}</h3>
+          <h3 data-tour="qa-processing">{uiText("Tiếp nhận từ Farmer")}</h3>
           <PagedTable
             headers={[
               uiText("Lô"),
@@ -662,15 +671,16 @@ export function QaDossierView({
         </>
       )}
       {tab === 5 && (
-        <>
-          {request?.status === "QUEUED" && (
+        <div data-tour="qa-results">
+          {lot.kind==="FINISHED"&&lot.commercialEligible&&<Link className="farm-button" href={packerLink("kho-thanh-pham",lot.id)}>{uiText("Xem / tải QR")}</Link>}
+          {canInspect && request?.status === "QUEUED" && (
             <Link
               className="farm-button"
               href={qLink(page, lot.id, 5, "accept")}
             >
               {uiText("Tiếp nhận yêu cầu để lập kiểm định ")}</Link>
           )}
-          {request?.status === "DRAFT" &&
+          {canInspect && request?.status === "DRAFT" &&
           request.assignedTo === dashboard.user.id &&
           checklist ? (
             <QaInspectionEditor
@@ -685,8 +695,8 @@ export function QaDossierView({
                 {uiText("Người được phân công: ")}{request.inspector}{uiText(". Bạn đang xem hồ sơ, không sửa bản nháp của người khác. ")}</p>
             )
           )}
-          {!request &&
-            (["REJECTED", "APPROVED"].includes(lot.status) ||
+          {canInspect && !request &&
+            ((lot.inventoryType==="RAW"&&lot.status==="RECEIVED"&&Boolean(lot.inputQuality.inspectionId)) || ["REJECTED", "APPROVED"].includes(lot.status) ||
               (lot.status === "QUARANTINED" &&
                 detail.cases[0]?.retestHoldId &&
                 detail.cases[0].status === "ISSUED")) && (
@@ -722,18 +732,18 @@ export function QaDossierView({
                   {uiText("Hồ sơ cũ không có dữ liệu mẫu/xét nghiệm chi tiết được khai báo. ")}</p>
               </article>
             ))}
-        </>
+        </div>
       )}
       {tab === 6 && (
-        <QaRiskPanel
+        <div data-tour="qa-risk"><QaRiskPanel
           lotId={lot.id}
           alerts={data.alerts.filter((a) => a.lotId === lot.id)}
           onReload={onReload}
-        />
+        /></div>
       )}
       {tab === 7 && (
         <>
-          <h3>{uiText("Xác minh tính toàn vẹn Blockchain")}</h3>
+          <h3 data-tour="qa-blockchain">{uiText("Xác minh tính toàn vẹn Blockchain")}</h3>
           <p>{uiText("Xác minh dữ liệu không thay thế kiểm định chất lượng.")}</p>
           <button
             className="farm-button"

@@ -1,0 +1,60 @@
+/* Shared reading sizes; headings, status badges and navigation keep their hierarchy. */
+:root { --font-ui: "Inter", "Segoe UI", Arial, sans-serif; --ds-muted: #4d6150; }
+html[data-mode="dark"] { --ds-muted: #bbceb5; }
+body { font-family: var(--font-ui); font-weight: 500; line-height: 1.65; font-synthesis: none; }
+.marketing-site, .auth-site, .dashboard-shell, .consumer-shell, .farm-assistant { font-family: var(--font-ui); }
+button, input, select, textarea, summary { font-family: inherit; }
+input, select, textarea { font-weight: 500; }
+input::placeholder, textarea::placeholder { color: #617164; opacity: 1; }
+html[data-mode="dark"] :is(input, textarea)::placeholder { color: #b5c5ad; }
+
+.marketing-nav { font-size: 15px; font-weight: 600; }
+.design-button { font-size: 15px; font-weight: 650; }
+.marketing-scroll-link { font-size: 14px; font-weight: 600; }
+.marketing-hero.marketing-hero--cover h1.marketing-brand-title { font-size: clamp(52px, 14vw, 154px); letter-spacing: -.05em; }
+.marketing-hero--cover .marketing-hero-tagline--system { max-width: 940px; margin: 28px auto 0; font-size: clamp(17px, 1.8vw, 25px); font-weight: 650; line-height: 1.55; text-wrap: balance; }
+.marketing-roles strong { font-size: 16px; font-weight: 650; }
+.journey-progress strong { font-size: 13px; font-weight: 650; }
+.journey-progress > a { color: #4d6150; }
+.auth-panel h2, .auth-role-label { font-size: 14px !important; font-weight: 600 !important; }
+.auth-panel h2 { color: var(--ds-muted); }
+
+.farmer-workspace, .control-tower { font-size: 16px; line-height: 1.65; }
+.farm-field, .farmer-workspace label, .control-tower label { font-size: 14px; font-weight: 600; color: var(--ds-ink); }
+.farm-table-wrap td, .control-tower td { font-size: 15px; font-weight: 500; line-height: 1.6; }
+.farm-table-wrap th, .control-tower th { font-size: 14px; font-weight: 650; color: var(--ds-ink); }
+.farm-note, .farm-empty { font-size: 14px; color: var(--ds-muted); line-height: 1.65; }
+.farm-button, .control-tower button { font-size: 14px; font-weight: 650; }
+.farm-metrics dt, .control-kpis span { font-size: 14px; font-weight: 600; line-height: 1.5; }
+.control-kpis small, .control-tower small, .control-tower details { font-size: 14px; }
+.control-filter-group > summary { font-size: 14px; }
+.control-filter-group > summary > span { font-size: 13px; color: var(--ds-muted); }
+.workspace-sidebar :is(button,a).workspace-sidebar-link { font-size: 14px; font-weight: 600; }
+.workspace-sidebar .workspace-sidebar-link[aria-current="page"] { font-weight: 700; }
+.workspace-sidebar .sidebar-wide-only button { font-size: 13px; }
+.workspace-topbar p { font-weight: 600; }
+.workspace-topbar p:first-child { font-size: 14px; }
+
+.dashboard-shell[data-role="FARMER"] .farm-button { font-size: 14px; }
+.dashboard-shell[data-role="FARMER"] .farm-metrics dt { font-size: 14px; }
+.dashboard-shell[data-role="FARMER"] .farm-table-wrap td { font-size: 15px; }
+.dashboard-shell[data-role="FARMER"] .farm-table-wrap td::before { color: var(--ds-muted); font-size: 13px; font-weight: 600; }
+.dashboard-shell[data-role="FARMER"] .farmer-shortcuts a { font-size: 13px; font-weight: 650; }
+.consumer-bottom button, .farmer-bottom-nav > * { font-size: 12px; font-weight: 650; color: #4f644a; }
+.consumer-shell button, .consumer-file { font-size: 15px; }
+.consumer-shell .consumer-eyebrow { font-size: 12px; }
+.consumer-home-copy > p:not(.consumer-eyebrow) { font-size: 16px; color: #42583b; }
+.consumer-manual > summary, .consumer-shell small, .consumer-history span { font-size: 14px; }
+.consumer-shell .consumer-account select { font-size: 14px; }
+.consumer-lookup input { font-size: 16px; }
+.consumer-empty p, .scanner-instruction { font-size: 15px; color: #4d6150; }
+.consumer-shell dt { font-size: 14px; font-weight: 600; }
+.consumer-actions > * { font-size: 14px !important; }
+.assistant-body, .assistant-clear p, .assistant-nudge-content p { font-size: 14px; }
+.farm-assistant .assistant-tabs button, .assistant-header span { font-size: 13px; }
+.assistant-nudge-content strong { font-size: 14px; }
+
+.contact-footer .contact-footer-description, .contact-footer address p, .contact-footer nav a { font-size: 15px; font-weight: 500; }
+.contact-footer .contact-map-link { font-size: 14px; }
+.contact-footer button { font-size: 13px; font-weight: 600; }
+.contact-footer-bottom small { font-size: 13px; }

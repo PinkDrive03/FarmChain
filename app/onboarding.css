@@ -1,0 +1,29 @@
+.guided-tour { --tour-bg:#fff; --tour-ink:#173e2c; --tour-muted:#56675c; --tour-line:#d5e1d6; --tour-duration:320ms; --tour-easing:cubic-bezier(.22,1,.36,1); --tour-enter-x:14px; position:fixed; inset:0; z-index:10000; pointer-events:none; color:var(--tour-ink); font-family:var(--font-ui),sans-serif; }
+html[data-mode="dark"] .guided-tour { --tour-bg:#193d2c; --tour-ink:#eef5ec; --tour-muted:#c1d1c0; --tour-line:#46664e; }
+.tour-shade { position:fixed; z-index:10000; background:rgba(5,18,12,.66); pointer-events:auto; transition-property:top,right,bottom,left,width,height; transition-duration:var(--tour-duration); transition-timing-function:var(--tour-easing); }
+.tour-spotlight { position:fixed; z-index:10001; border:2px solid #99cb65; border-radius:5px; box-shadow:0 0 0 3px rgba(255,255,255,.7); pointer-events:none; transition-property:left,top,width,height; transition-duration:var(--tour-duration); transition-timing-function:var(--tour-easing); }
+.tour-caption { position:fixed; top:0; left:0; z-index:10002; pointer-events:auto; background:var(--tour-bg); color:var(--tour-ink); border:1px solid var(--tour-line); border-radius:6px; padding:18px; overflow:auto; outline:none; box-shadow:0 6px 24px #07170d38; transition:transform var(--tour-duration) var(--tour-easing),opacity 160ms ease; }
+.guided-tour[data-positioned="false"][data-opening="false"] .tour-caption { opacity:0; pointer-events:none; }
+.guided-tour[data-direction="back"] { --tour-enter-x:-14px; }
+.tour-content { animation:tour-content-enter 240ms var(--tour-easing) both; }
+.tour-moving-shield { position:fixed; inset:0; z-index:10001; pointer-events:auto; }
+@keyframes tour-content-enter { from { opacity:0; transform:translate3d(var(--tour-enter-x),0,0); } to { opacity:1; transform:translate3d(0,0,0); } }
+.tour-caption header { display:flex; gap:12px; align-items:center; padding-right:22px; }
+.tour-mascot { display:grid; place-items:center; flex:0 0 50px; height:60px; }
+.tour-caption small { display:block; font-size:10px; font-weight:700; letter-spacing:.05em; line-height:1.5; color:var(--tour-muted); }
+.tour-caption h2 { margin:4px 0 0; font-size:18px; font-weight:750; line-height:1.3; }
+.tour-caption p { margin:12px 0; font-size:15px; font-weight:450; line-height:1.55; overflow-wrap:anywhere; }
+.tour-caption p.tour-note { font-size:12px; line-height:1.5; padding:9px; background:rgba(123,156,105,.13); border-left:2px solid #8da778; color:var(--tour-muted); }
+.tour-caption button { display:inline-flex; justify-content:center; align-items:center; gap:5px; min-height:44px; font:600 13px var(--font-ui),sans-serif; cursor:pointer; border-radius:4px; }
+.tour-caption footer { display:flex; justify-content:space-between; gap:10px; margin-top:16px; }
+.tour-caption footer button { padding:9px 12px; border:1px solid var(--tour-line); color:var(--tour-ink); background:var(--tour-bg); }
+.tour-caption footer .tour-next { background:#23643f; border-color:#23643f; color:#fff; }
+.tour-caption button:disabled { opacity:.45; cursor:default; }
+.tour-caption .tour-close { position:absolute; z-index:1; top:8px; right:8px; min-height:32px; width:32px; padding:0; border:0; color:var(--tour-muted); background:none; }
+.tour-caption .tour-skip { display:flex; margin:10px auto -5px; min-height:36px; border:0; background:none; color:var(--tour-muted); font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+.tour-caption button:focus-visible,.tour-resume:focus-visible { outline:3px solid #b4cf79; outline-offset:3px; }
+.tour-resume { position:fixed; z-index:90; left:16px; bottom:calc(90px + env(safe-area-inset-bottom)); display:flex; align-items:center; gap:7px; max-width:185px; min-height:44px; padding:9px 12px; border:1px solid #829f70; background:#fff; color:#214c33; border-radius:5px; font:600 12px var(--font-ui),sans-serif; }
+body:has(.consumer-shell) .tour-resume,body:has(.dashboard-shell[data-role="FARMER"]) .tour-resume { left:max(12px,calc((100vw - 480px)/2 + 12px)); }
+body[data-tour-active] .assistant-nudge { display:none; }
+@media(max-height:500px) { .tour-caption { padding:12px; } .tour-caption header { gap:8px; } .tour-mascot { height:45px; } .tour-caption p { margin:8px 0; font-size:13px; } .tour-caption footer { margin-top:8px; } }
+@media(prefers-reduced-motion:reduce) { .guided-tour { --tour-duration:0ms; } .tour-content { animation:none; } .tour-caption { transition:none; } }

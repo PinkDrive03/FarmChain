@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from functools import lru_cache
 import hashlib
 from typing import Annotated
 
@@ -39,6 +40,7 @@ from .models import (
 )
 from .security import verify_password
 from .seed import DEMO_PASSWORD
+from .preset_accounts import PRESET_PROFILES, matches_preset_identity
 from .settings import settings
 from .cultivation import effective_detail
 
@@ -51,6 +53,25 @@ class LoginBody(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+@lru_cache(maxsize=128)
+def demo_password_matches(encoded: str) -> bool:
+    # Discovery only: the hash is the cache key, so a password change invalidates it.
+    # Real login always verifies the submitted password independently below.
+    return verify_password(DEMO_PASSWORD, encoded)
+
+
+def warm_demo_password_checks(db: Session) -> None:
+    if not settings.demo_login_enabled:
+        return
+    users = db.query(UserAccount).filter(
+        UserAccount.user_id.in_(PRESET_PROFILES),
+        UserAccount.status == "ACTIVE",
+    ).all()
+    for user in users:
+        if matches_preset_identity(user):
+            demo_password_matches(user.password_hash)
+
+
 @router.get("/api/health")
 def health(db: Annotated[Session, Depends(get_db)]):
     db.query(func.count(UserAccount.user_id)).scalar()
@@ -58,22 +79,35 @@ def health(db: Annotated[Session, Depends(get_db)]):
         "status": "ok",
         "database": db.bind.dialect.name,
         "schemaTables": len(Base.metadata.tables),
+        **({"testDatabase":db.bind.url.database} if settings.environment=="test" and (db.bind.url.database or '').startswith('farmchain_test_trace_') else {}),
     }
 
 
 @router.get("/api/demo/accounts")
 def demo_accounts(db: Annotated[Session, Depends(get_db)]):
-    if not settings.demo_switcher_enabled:
-        raise HTTPException(404, "Tài khoản demo không khả dụng.")
+    if not settings.demo_login_enabled:
+        raise HTTPException(404, "Tài khoản truy cập nhanh không khả dụng.")
     users = (
         db.query(UserAccount)
         .join(Role, Role.role_id == UserAccount.role_id)
-        .filter(UserAccount.user_id.like("%-demo"))
+        .filter(
+            UserAccount.user_id.in_(PRESET_PROFILES),
+            UserAccount.status == "ACTIVE",
+        )
         .order_by(Role.role_code)
         .all()
     )
     return {
-        "accounts": [api_user(db, user, demo_password=DEMO_PASSWORD) for user in users]
+        "accounts": [
+            api_user(db, user, demo_password=DEMO_PASSWORD)
+            for user in users
+            if matches_preset_identity(user)
+            and user.locked_at is None
+            and (user.expires_at is None or not session_is_expired(user.expires_at))
+            and role_for(db, user).status == "ACTIVE"
+            and org_for(db, user).status == "ACTIVE"
+            and demo_password_matches(user.password_hash)
+        ]
     }
 
 
@@ -88,6 +122,14 @@ def login(
         .filter(func.lower(UserAccount.email) == body.email.strip().lower())
         .first()
     )
+    # Former addresses still resolve the same existing account after a profile update.
+    if user is None:
+        requested = body.email.strip().lower()
+        preset_id = next((key for key, profile in PRESET_PROFILES.items() if profile[2] == requested), None)
+        if preset_id:
+            candidate = db.get(UserAccount, preset_id)
+            if candidate and matches_preset_identity(candidate):
+                user = candidate
     if (
         not user
         or user.status != "ACTIVE"
@@ -232,7 +274,7 @@ def dashboard(
     return {
         "user": api_user(db, user),
         "capabilities": capabilities_for(db, user),
-        "demoSwitcher": settings.demo_switcher_enabled,
+        "demoSwitcher": settings.demo_login_enabled,
         "stats": stats,
         "lots": serialized,
         "activities": activities,

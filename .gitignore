@@ -39,3 +39,4 @@ __pycache__/
 *.sqlite3-*
 *.pem
 *.key
+.vercel

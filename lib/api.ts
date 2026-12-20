@@ -1,3 +1,5 @@
+import { presentRecords, recordLabel } from "./record-labels";
+
 export type Role = "FARMER" | "PACKER" | "QA" | "ADMIN" | "CUSTOMER";
 
 export type Account = {
@@ -5,13 +7,26 @@ export type Account = {
   email: string;
   fullName: string;
   role: Role;
+  primaryRole?: Role;
+  workspaceRole?: Role;
+  roles?: Role[];
+  organizationId?: string;
   roleLabel: string;
   avatar: string;
   organization: string;
   demoPassword?: string;
 };
 
+export function workspaceAccount(user:Account):Account {
+  return {...user,primaryRole:user.primaryRole??user.role,role:user.workspaceRole??(user.role==="QA"?"PACKER":user.role)};
+}
+
+export function hasWorkspaceRole(user:Account,role:Role){
+  return (user.roles??[user.primaryRole??user.role]).includes(role);
+}
+
 export type Lot = {
+  cropTypeId?: string | null;
   kind?: string;
   custodianOrgId?:string|null;
   qaOrgId?:string|null;
@@ -51,6 +66,7 @@ export type AreaSeason = {
 };
 
 export type GrowingArea = {
+  showOnCultivationMap?:boolean;
   id: string;
   code: string;
   name: string;
@@ -102,9 +118,9 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const body = await response.json().catch(() => ({ detail: "Không thể kết nối máy chủ." }));
     const detail = Array.isArray(body.detail) ? body.detail.map((item: {loc?: (string | number)[]; msg?: string}) => `${item.loc?.slice(1).join(".") ?? "Dữ liệu"}: ${item.msg ?? "không hợp lệ"}`).join("; ") : body.detail;
-    throw new ApiError(typeof detail === "string" ? detail : "Có lỗi xảy ra.", response.status);
+    throw new ApiError(typeof detail === "string" ? recordLabel(detail) : "Có lỗi xảy ra.", response.status);
   }
-  return response.json() as Promise<T>;
+  return presentRecords(await response.json()) as T;
 }
 
 export function formatDateTime(value: string, locale: "vi"|"en" = "vi") {

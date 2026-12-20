@@ -17,9 +17,20 @@ from sqlalchemy import (
 
 
 def extend_schema(metadata, tables):
+    # A FarmChain batch URL is scannable without claiming a registered GS1 GTIN.
+    tables['qr_code'].c.product_id.nullable=True
     def add(table, *columns):
         for column in columns:
             tables[table].append_column(column)
+
+    Table("user_role_assignment", metadata,
+        Column("user_id", String(64), ForeignKey("user_account.user_id"), primary_key=True),
+        Column("role_id", String(64), ForeignKey("role.role_id"), primary_key=True),
+        Column("organization_id", String(64), ForeignKey("organization.organization_id"), primary_key=True),
+        Column("status", String(24), nullable=False, server_default="ACTIVE"),
+        Column("granted_by", String(64), ForeignKey("user_account.user_id"), nullable=True),
+        Column("created_at", DateTime(timezone=True), nullable=False),
+        Column("updated_at", DateTime(timezone=True), nullable=False))
 
     add("consumer_feedback",
         Column("tracking_digest", String(64), nullable=True, unique=True),
@@ -119,6 +130,7 @@ def extend_schema(metadata, tables):
     Table(
         "qa_inspection",
         metadata,
+        Column("stage", String(24), nullable=False, server_default="FINISHED"),
         Column("inspection_id", String(64), primary_key=True),
         Column(
             "lot_id",
@@ -167,6 +179,7 @@ def extend_schema(metadata, tables):
     Table(
         "qa_inspection_report",
         metadata,
+        Column("stage", String(24), nullable=False, server_default="FINISHED"),
         Column("report_id", String(64), primary_key=True),
         Column(
             "lot_id",

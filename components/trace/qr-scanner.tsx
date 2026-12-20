@@ -125,8 +125,8 @@ export function QrScanner({ onCode, onRunningChange }: { onCode: (value: string)
     </div>
     {error && <p role="alert" className="consumer-error">{t(error)}</p>}
     <div className="consumer-actions">
-      {running ? <button type="button" onClick={stop}><Square size={17}/>{t("Dừng camera")}</button> : <button type="button" className="primary" disabled={busy} onClick={() => void start(selected || undefined)}><Camera size={19}/>{t(busy ? "Đang mở…" : "Mở camera")}</button>}
-      <label className="consumer-file"><ImagePlus size={19}/>{t("Chọn ảnh QR")}<input aria-label={t("Chọn ảnh QR")} type="file" accept="image/*,.svg" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void image(file); e.target.value = ""; }}/></label>
+      {running ? <button type="button" onClick={stop}><Square size={17}/>{t("Dừng camera")}</button> : <button type="button" data-tour="customer-camera" className="primary" disabled={busy} onClick={() => void start(selected || undefined)}><Camera size={19}/>{t(busy ? "Đang mở…" : "Mở camera")}</button>}
+      <label data-tour="customer-upload" className="consumer-file"><ImagePlus size={19}/>{t("Chọn ảnh QR")}<input aria-label={t("Chọn ảnh QR")} type="file" accept="image/*,.svg" disabled={busy} onChange={e => { const file = e.target.files?.[0]; if (file) void image(file); e.target.value = ""; }}/></label>
     </div>
     {cameras.length > 1 && <label className="scanner-camera-select">{t("Camera")}<select value={selected} disabled={busy} onChange={e => { setSelected(e.target.value); if (running) void start(e.target.value); }}>{cameras.map((c, i) => <option key={c.deviceId} value={c.deviceId}>{c.label || `${t("Camera")} ${i + 1}`}</option>)}</select></label>}
   </section>;

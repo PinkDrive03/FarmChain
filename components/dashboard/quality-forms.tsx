@@ -1,7 +1,8 @@
 "use client";
 import { useT } from "@/components/language-provider";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { api, API_URL } from "@/lib/api";
 import { localNow } from "@/lib/farmer";
 import { errorText, type PackerLot } from "@/lib/packer";
@@ -145,6 +146,7 @@ export function QaManagementForm({
   const uiText = useT();
   const { data: dashboard } = useDashboard();
   const params = useSearchParams();
+  const pathname = usePathname();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const key = useRef(crypto.randomUUID()),
@@ -182,12 +184,18 @@ export function QaManagementForm({
         retest: "Mở lượt tái kiểm định",
       } as Record<string, string>
     )[action] || "Thao tác QA";
-  const cropId = data.crops.find((c) => c.name === lot?.crop)?.id;
+  const inspectionLot = lot ?? request?.lot;
+  const cropId = inspectionLot?.cropTypeId ?? data.crops.find((c) => c.name === inspectionLot?.crop)?.id;
   const checklists = data.checklists.filter(
     (c) =>
       (c.id === request?.checklistId || c.status === "ACTIVE") &&
-      (!cropId || c.cropTypeId === cropId),
+      c.cropTypeId === cropId &&
+      (!c.organizationId || c.organizationId === (inspectionLot?.qaOrgId || dashboard.user.organizationId)),
   );
+  const [checklistChoice, setChecklistChoice] = useState(request?.checklistId || "");
+  const selectedChecklist = checklists.some(c => c.id === checklistChoice) ? checklistChoice : checklists[0]?.id || "";
+  const createParams = new URLSearchParams(params.toString());
+  createParams.set("action", "standard"); createParams.set("return_action", "accept");
   function updateCriterion(
     index: number,
     field: keyof ConfigCriterion,
@@ -311,7 +319,7 @@ export function QaManagementForm({
             {uiText(error)}
           </p>
         )}
-        <form onSubmit={submit}>
+        <form onSubmit={submit} data-tour={`qa-${action}-form`}>
           {action === "accept" && request && (
             <>
               <div className="farmer-form-grid">
@@ -346,9 +354,9 @@ export function QaManagementForm({
                   <select
                     name="checklist"
                     required
-                    defaultValue={
-                      request.checklistId || checklists[0]?.id || ""
-                    }
+                    value={selectedChecklist}
+                    onChange={e => setChecklistChoice(e.target.value)}
+                    disabled={!checklists.length || busy}
                   >
                     <option value="" disabled>
                       {uiText("Chọn checklist ")}</option>
@@ -359,6 +367,7 @@ export function QaManagementForm({
                     ))}
                   </select>
                 </Field>
+                {!checklists.length && <div className="farm-message" role="status"><p>{uiText("Chưa có checklist phù hợp với nông sản và đơn vị kiểm định.")}</p><Link className="farm-button secondary" href={`${pathname}?${createParams}`}>{uiText("Tạo checklist cho nông sản này")}</Link></div>}
               </div>
               
             </>
@@ -454,6 +463,7 @@ export function QaManagementForm({
                       <input
                         value={c.unit}
                         required={c.kind === "MEASUREMENT"}
+                        placeholder={c.kind === "DOCUMENT" ? uiText("Để trống nếu quan sát bằng mắt") : undefined}
                         maxLength={100}
                         onChange={(e) =>
                           updateCriterion(i, "unit", e.target.value)
@@ -647,8 +657,9 @@ export function QaManagementForm({
           )}
           <div className="farmer-actions">
             <button
+              type="submit"
               className="farm-button"
-              disabled={busy || (action === "contain" && !trace)}
+              disabled={busy || (action === "contain" && !trace) || (action === "accept" && !selectedChecklist)}
             >
               {busy
                 ? uiText("Đang lưu…")

@@ -1,11 +1,12 @@
+import { consolidatedHref, isDashboardPage } from "./rbac";
 import type { Lot } from "./api";
 export const packerPages: Record<string, string> = {
-  "tong-quan": "Tổng quan Packer",
-  "tiep-nhan-dong-goi": "Tiếp nhận & thu mua",
+  "tong-quan": "Tổng quan cơ sở",
+  "tiep-nhan-dong-goi": "Tiếp nhận",
   "kho-nguyen-lieu": "Kho nguyên liệu",
-  "dong-goi": "Phân loại & đóng gói",
+  "dong-goi": "Đóng gói",
   "kiem-dinh-chat-luong": "Kiểm định chất lượng",
-  "kho-thanh-pham": "Kho thành phẩm",
+  "kho-thanh-pham": "Quản lý lô thành phẩm",
   "qr-xuat-kho": "QR & xuất kho",
   "canh-bao-ai": "Cảnh báo AI",
   "nhat-ky": "Lịch sử hoạt động",
@@ -13,11 +14,12 @@ export const packerPages: Record<string, string> = {
 export const inspectionLabels: Record<string, string> = {
   HANDOVER_PENDING: "Chờ tiếp nhận",
   RECEIVED: "Đã nhập kho",
-  PACKAGED: "Chưa gửi QA",
+  PACKAGED: "Chờ gửi kiểm định",
   QA_PENDING: "Chờ kiểm định",
   QA_REVIEWING: "Đang kiểm định",
   QA_SUPPLEMENT: "Yêu cầu bổ sung",
   APPROVED: "Đạt",
+  INPUT_APPROVAL_INHERITED: "Kế thừa kiểm định đầu vào",
   REJECTED: "Không đạt",
   QUARANTINED: "Cách ly",
   QA_RETEST_PENDING: "Chờ tái kiểm định",
@@ -49,6 +51,7 @@ export type Origin = {
   status: string;
 };
 export type PackerLot = Lot & {
+  inputQuality: {status:string;inspectionId:string|null;reportId:string|null;inherited:boolean};
   kind: string;
   inCustody: boolean;
   availableKg: number;
@@ -83,6 +86,7 @@ export type PackerLot = Lot & {
     date: string;
   };
   commercialEligible: boolean;
+  packingReleaseEligible?: boolean;
   commercialReason: string;
   qr: null | { code: string; url: string; imageUrl: string };
 };
@@ -131,6 +135,7 @@ export type WorkflowDetails = {
     data: Record<string, string | number> | null;
     date: string;
     seasonId: string;
+    files?: { id:string; name:string; mimeType:string; url:string }[];
   }[];
   receipts: {
     id: string;
@@ -189,7 +194,9 @@ export type WorkflowDetails = {
     error: string | null;
   }[];
 };
-export const packerLink = (page: string, lot?: string, action?: string) =>
-  `/dashboard/${page}${lot || action ? "?" + new URLSearchParams({ ...(lot ? { lot } : {}), ...(action ? { action } : {}) }) : ""}`;
+export const packerLink = (page: string, lot?: string, action?: string) => {
+  const query = new URLSearchParams({ ...(lot ? { lot } : {}), ...(action ? { action } : {}) });
+  return isDashboardPage(page) ? consolidatedHref("PACKER", page, query.toString()) : "/dashboard/tong-quan";
+};
 export const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Không hoàn tất được thao tác.";

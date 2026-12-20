@@ -5,10 +5,23 @@ farmchain_api. They use a fixed search_path and derive identity from a hashed se
 """
 
 from .database import Base
+import re
+
+
+def facility_role_sql(expression):
+    role = "farmchain_private.role_code()"
+    for code in ("PACKER","QA"):
+        expression=expression.replace(f"{role}='{code}'",f"farmchain_private.has_role('{code}')")
+    def expand(match):
+        codes=re.findall(r"'([A-Z]+)'",match.group(1))
+        # Both facility primary roles already pass these broad staff predicates.
+        if {"PACKER","QA"}.issubset(codes):return match.group(0)
+        return "("+" OR ".join(f"farmchain_private.has_role('{code}')" if code in {"PACKER","QA"} else f"{role}='{code}'" for code in codes)+")"
+    return re.sub(r"farmchain_private\.role_code\(\) IN \(([^)]+)\)",expand,expression)
 
 
 def install_rls(connection):
-    connection.exec_driver_sql("""
+    connection.exec_driver_sql(facility_role_sql("""
     DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='farmchain_api') THEN
         CREATE ROLE farmchain_api NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
@@ -34,6 +47,14 @@ def install_rls(connection):
     CREATE OR REPLACE FUNCTION farmchain_private.org_id() RETURNS text
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
       SELECT organization_id FROM user_account WHERE user_id=farmchain_private.uid()
+    $$;
+    CREATE OR REPLACE FUNCTION farmchain_private.has_role(code text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
+      SELECT farmchain_private.role_code()=$1 OR (
+        farmchain_private.role_code() IN ('PACKER','QA') AND $1 IN ('PACKER','QA') AND EXISTS(
+          SELECT 1 FROM user_role_assignment g JOIN role r ON r.role_id=g.role_id
+          WHERE g.user_id=farmchain_private.uid() AND g.organization_id=farmchain_private.org_id()
+            AND g.status='ACTIVE' AND r.status='ACTIVE' AND r.role_code=$1))
     $$;
     CREATE OR REPLACE FUNCTION farmchain_private.public_lot(id text) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
@@ -73,7 +94,7 @@ def install_rls(connection):
     $$;
     REVOKE ALL ON ALL FUNCTIONS IN SCHEMA farmchain_private FROM PUBLIC;
     GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA farmchain_private TO farmchain_api;
-    """)
+    """))
     role = "farmchain_private.role_code()"
     uid = "farmchain_private.uid()"
     org = "farmchain_private.org_id()"
@@ -112,7 +133,10 @@ def install_rls(connection):
             read = staff
         if name == "service_observation":
             insert = "true"
-        if name in catalogs:
+        if name == "user_role_assignment":
+            read=f"{admin} OR user_id={uid}"
+            insert=update=admin
+        elif name in catalogs:
             read, insert, update = "true", admin, admin
             if name == "crop_type":
                 insert = f"{role} IN ('FARMER','ADMIN')"
@@ -268,9 +292,13 @@ def install_rls(connection):
             insert = f"{admin} OR ({role}='QA' AND EXISTS(SELECT 1 FROM consumer_feedback f WHERE f.feedback_id=feedback_status_change.feedback_id AND f.assigned_org_id={org}))"
             update = "false"
         elif name == "file_asset":
-            read = f"organization_id={org} OR {admin} OR EXISTS(SELECT 1 FROM lot_document d WHERE d.file_id=file_asset.file_id)"
+            read = f"organization_id={org} OR {admin} OR EXISTS(SELECT 1 FROM lot_document d WHERE d.file_id=file_asset.file_id) OR EXISTS(SELECT 1 FROM cultivation_activity_attachment a WHERE a.file_id=file_asset.file_id AND a.is_public)"
             insert = f"organization_id={org} AND {staff}"
             update = "false"
+        elif name == "file_asset_content":
+            read = "EXISTS(SELECT 1 FROM file_asset f WHERE f.file_id=file_asset_content.file_id)"
+            insert = f"{staff} AND EXISTS(SELECT 1 FROM file_asset f WHERE f.file_id=file_asset_content.file_id AND f.organization_id={org})"
+            update = delete = "false"
         elif name in {"ai_response_cache", "ai_usage", "api_rate_bucket"}:
             read = insert = update = delete = "true"
         elif name == "ai_alert":
@@ -287,6 +315,7 @@ def install_rls(connection):
             ("UPDATE", update),
             ("DELETE", delete),
         ]:
+            expression=facility_role_sql(expression)
             policy = "farmchain_" + operation.lower()
             connection.exec_driver_sql(f"DROP POLICY IF EXISTS {policy} ON {qname}")
             clause = (

@@ -71,12 +71,12 @@ export function MetricStrip({ stats }: { stats: Pick<DashboardData["stats"][numb
 }
 
 const actionNamesVi: Record<string, string> = {
-  DEMO_LOGIN: "Đăng nhập demo", DEMO_SESSION_SWITCH: "Chuyển phiên demo", LOT_CREATED: "Tạo lô", LOT_HANDOVER: "Bàn giao",
+  DEMO_LOGIN: "Đăng nhập", DEMO_SESSION_SWITCH: "Chuyển tài khoản", LOT_CREATED: "Tạo lô", LOT_HANDOVER: "Bàn giao",
   LOT_RECEIVED: "Tiếp nhận", PACKAGING_COMPLETED: "Đóng gói", QA_APPROVED: "QA phê duyệt", QA_REJECTED: "QA từ chối",
 };
 
 const actionNamesEn: Record<string, string> = {
-  DEMO_LOGIN: "Demo login", DEMO_SESSION_SWITCH: "Demo session switch", LOT_CREATED: "Lot created", LOT_HANDOVER: "Handover",
+  DEMO_LOGIN: "Sign in", DEMO_SESSION_SWITCH: "Switch account", LOT_CREATED: "Lot created", LOT_HANDOVER: "Handover",
   LOT_RECEIVED: "Received", PACKAGING_COMPLETED: "Packaging completed", QA_APPROVED: "QA approved", QA_REJECTED: "QA rejected",
 };
 const auditRolesVi: Record<string, string> = { FARMER: "Nông hộ / HTX", PACKER: "Cơ sở đóng gói", QA: "Bộ phận QA", ADMIN: "Quản trị" };

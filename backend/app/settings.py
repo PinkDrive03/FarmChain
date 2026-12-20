@@ -23,6 +23,9 @@ class Settings:
     demo_mode: bool = field(
         default_factory=lambda: env_bool("FARMCHAIN_DEMO_MODE", False)
     )
+    public_demo_login: bool = field(
+        default_factory=lambda: env_bool("FARMCHAIN_PUBLIC_DEMO_LOGIN", False)
+    )
     database_url: str = field(
         default_factory=lambda: os.getenv(
             "FARMCHAIN_DATABASE_URL",
@@ -55,6 +58,7 @@ class Settings:
     max_upload_mb: int = field(
         default_factory=lambda: int(os.getenv("FARMCHAIN_MAX_UPLOAD_MB", "10"))
     )
+    file_storage: str = field(default_factory=lambda: os.getenv("FARMCHAIN_FILE_STORAGE", "auto").lower())
     auto_migrate: bool = field(
         default_factory=lambda: env_bool("FARMCHAIN_AUTO_MIGRATE", False)
     )
@@ -111,6 +115,10 @@ class Settings:
     @property
     def demo_switcher_enabled(self) -> bool:
         return self.demo_mode and self.environment.lower() not in {"production", "prod"}
+
+    @property
+    def demo_login_enabled(self) -> bool:
+        return self.demo_switcher_enabled or (self.demo_mode and self.public_demo_login)
 
     @property
     def allowed_origins(self) -> list[str]:

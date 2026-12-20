@@ -169,7 +169,7 @@ export default function GrowingAreaMap(props: Props) {
   }, [loadedMap, props.draft, props.editMode]);
 
   return <div className="relative">
-    <div ref={container} className="h-[500px] w-full overflow-hidden rounded-2xl border border-farm-200 bg-farm-50" aria-label={uiText("Bản đồ Polygon vùng trồng")} />
+    <div ref={container} className="growing-area-canvas h-[500px] w-full overflow-hidden rounded-2xl border border-farm-200 bg-farm-50" aria-label={uiText("Bản đồ Polygon vùng trồng")} />
     {!loadedMap && !mapError && <p role="status" className="pointer-events-none absolute left-3 top-3 rounded border border-farm-200 bg-white px-3 py-2 text-sm text-farm-950">{uiText("Đang tải bản đồ…")}</p>}
     {mapError && <p role="alert" className="absolute inset-x-3 top-3 rounded border border-red-200 bg-white p-3 text-sm text-red-800">{mapError}</p>}
   </div>;

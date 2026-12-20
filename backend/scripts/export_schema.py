@@ -18,7 +18,7 @@ pg = dialect()
 
 
 def collect(sql, *args, **kwargs):
-    statements.append(str(sql.compile(dialect=pg)).strip() + ";")
+    statements.append("\n".join(line.rstrip() for line in str(sql.compile(dialect=pg)).strip().splitlines()) + ";")
 
 
 mock = create_mock_engine("postgresql+psycopg://", collect)

@@ -4,8 +4,10 @@ import { useT } from "@/components/language-provider";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
+import { Moon, Sun } from "lucide-react";
 import { FarmIcon, type FarmIconName } from "@/components/design/farm-icon";
 import { FarmPageHeader } from "@/components/farm-page";
+import { FarmChainMascot } from "@/components/mascot/farmchain-mascot";
 import { useFarmMotion } from "@/components/motion-preference";
 import type { Account, Role } from "@/lib/api";
 
@@ -13,14 +15,22 @@ type LoginScreenProps = {
   accounts: Account[];
   credentialsBusy: boolean;
   error: string;
+  demoLoading: boolean;
+  demoUnavailable: boolean;
+  demoEnabled: boolean;
+  appearance: "light" | "dark";
+  appearanceReady: boolean;
+  onAppearanceChange: (appearance: "light" | "dark") => void;
+  onRetryDemo: () => void;
   onCredentialsLogin: (email: string, password: string) => void;
 };
 
 const roleArtwork: Record<Role, FarmIconName> = { FARMER: "grow", PACKER: "pack", QA: "quality", ADMIN: "records", CUSTOMER: "trace" };
-const roleOrder: Role[] = ["FARMER", "PACKER", "QA", "ADMIN", "CUSTOMER"];
+const roleOrder: Role[] = ["FARMER", "PACKER", "ADMIN", "CUSTOMER"];
+const roleNames: Record<Role,string> = { FARMER:"Nông dân / Nông hộ", PACKER:"Cơ sở thu mua & đóng gói", QA:"Kiểm định chất lượng", ADMIN:"Quản trị hệ thống", CUSTOMER:"Người tiêu dùng" };
 
 export function LoginScreen({
-  accounts, credentialsBusy, error, onCredentialsLogin,
+  accounts, credentialsBusy, error, demoLoading, demoUnavailable, demoEnabled, appearance, appearanceReady, onAppearanceChange, onRetryDemo, onCredentialsLogin,
 }: LoginScreenProps) {
   const uiText = useT();
   const [email, setEmail] = useState("");
@@ -30,8 +40,8 @@ export function LoginScreen({
   const reduced = useFarmMotion();
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const busy = credentialsBusy;
-  const hasDemo = accounts.length > 0;
-  const orderedAccounts = [...accounts].sort((a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role));
+  const hasDemo = accounts.length > 0 || demoEnabled;
+  const orderedAccounts = accounts.filter(a=>roleOrder.includes(a.role)).sort((a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,17 +58,27 @@ export function LoginScreen({
   return (
     <div className="auth-site min-h-screen bg-canvas">
       <FarmPageHeader>
-        <Link href="/" className="action-motion inline-flex min-h-10 items-center px-2 text-sm font-semibold text-farm-950 hover:underline">{uiText("Về trang chủ")}</Link>
+        <div className="auth-header-actions">
+          <button type="button" className="auth-theme-toggle" data-theme-toggle disabled={!appearanceReady} aria-label={uiText(appearance === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối")} onClick={() => onAppearanceChange(appearance === "dark" ? "light" : "dark")}>
+            {appearance === "dark" ? <Moon size={18}/> : <Sun size={18}/>}
+            <span>{uiText(appearance === "dark" ? "Tối" : "Sáng")}</span>
+          </button>
+          <Link href="/" className="action-motion inline-flex min-h-10 items-center px-2 text-sm font-semibold text-farm-950 hover:underline">{uiText("Về trang chủ")}</Link>
+        </div>
       </FarmPageHeader>
       <main className="auth-layout">
-        <aside className="auth-story"><img src="/images/farmchain/orchard.webp" alt=""/><div><p className="design-eyebrow">FarmChain</p><h2>{uiText("Một hành trình,")}<br/>{uiText("nhiều người đồng hành.")}</h2><p>{uiText("Từ công việc tại vườn đến thông tin trên từng sản phẩm.")}</p></div></aside>
+        <aside className="auth-story" aria-labelledby="auth-welcome-title">
+          <h2 id="auth-welcome-title">{uiText("Đăng nhập để")} <span>{uiText("sử dụng FarmChain")}</span></h2>
+          <div className="auth-mascot" aria-hidden="true"><FarmChainMascot state="wave" size={280} variant="welcome"/></div>
+        </aside>
         <section aria-labelledby="login-heading" className="auth-panel workspace-content">
           <h1 id="login-heading" className="text-3xl font-extrabold tracking-tight text-farm-950 sm:text-4xl">{uiText("Đăng nhập")}</h1>
-          {error && <p role="alert" className="mt-4 rounded-lg border border-farm-200 bg-farm-50 p-3 text-sm font-medium">{uiText(error)}</p>}
+          {demoUnavailable ? <div role="status" className="mt-4 rounded-lg border border-farm-200 bg-farm-50 p-3 text-sm"><p>{uiText("Chưa kết nối được máy chủ. Đang thử kết nối lại.")}</p><button type="button" disabled={demoLoading} onClick={onRetryDemo} className="mt-2 min-h-11 font-semibold underline">{uiText(demoLoading ? "Đang kết nối…" : "Thử lại")}</button></div> : error && <p role="alert" className="mt-4 rounded-lg border border-farm-200 bg-farm-50 p-3 text-sm font-medium">{uiText(error)}</p>}
 
           {hasDemo && (
             <div className="mt-5">
-              <h2 className="mb-2 text-sm font-semibold text-slate-600">{uiText("Chọn vai trò demo")}</h2>
+              <h2 className="mb-2 text-sm font-semibold text-slate-600">{uiText("Chọn tài khoản truy cập")}</h2>
+              {demoLoading && !demoUnavailable && !accounts.length && <p role="status" className="mb-2 text-sm text-slate-600">{uiText("Đang tải tài khoản…")}</p>}
               <ul className="auth-roles">
                 {orderedAccounts.map((account) => (
                   <li key={account.id} className="list-item-enter">
@@ -69,11 +89,12 @@ export function LoginScreen({
                       aria-pressed={selectedAccountId === account.id}
                       className="ink-row row-motion flex min-h-12 w-full items-center justify-between gap-3 px-2 py-2.5 text-left disabled:opacity-60 sm:px-3"
                     >
-                      <FarmIcon name={roleArtwork[account.role]} size={38}/><span className="auth-role-label ink-row-title min-w-0 text-sm font-semibold text-slate-950 sm:text-base">{account.roleLabel}</span>
+                      <FarmIcon name={roleArtwork[account.role]} size={38}/><span className="auth-role-label ink-row-title min-w-0 text-sm font-semibold text-slate-950 sm:text-base">{account.roleLabel}<small className="block text-xs font-normal text-slate-600">{account.fullName}</small></span>
                       {selectedAccountId === account.id && <span className="shrink-0 text-sm font-semibold text-farm-800">{uiText("Đã điền")}</span>}
                     </button>
                   </li>
                 ))}
+                {demoEnabled && roleOrder.filter(role => !accounts.some(account=>account.role===role)).map(role=><li key={role}><button type="button" disabled className="ink-row flex min-h-12 w-full items-center gap-3 px-2 py-2.5 text-left opacity-60 sm:px-3"><FarmIcon name={roleArtwork[role]} size={38}/><span className="auth-role-label ink-row-title text-sm font-semibold sm:text-base">{uiText(roleNames[role])}</span></button></li>)}
               </ul>
               <button
                 type="button"

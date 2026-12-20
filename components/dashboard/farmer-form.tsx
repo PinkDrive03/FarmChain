@@ -2,7 +2,9 @@
 import { useT } from "@/components/language-provider";
 
 import { useRef, useState, type FormEvent } from "react";
-import { api, API_URL } from "@/lib/api";
+import { api } from "@/lib/api";
+import { uploadEvidence } from "@/lib/evidence";
+import { EvidencePicker } from "./evidence-picker";
 import {
   activityLabels,
   stateLabels,
@@ -15,6 +17,7 @@ import {
 } from "@/lib/farmer";
 import { ModalFrame } from "./modal-frame";
 import { Field } from "./farmer-ui";
+import { X } from "lucide-react";
 
 type Props = {
   action: string;
@@ -26,10 +29,10 @@ type Props = {
   activityType: string;
   day?: string;
   onClose: () => void;
-  onSaved: (text: string) => Promise<void>;
+  onSaved: (text: string,lotId?:string) => Promise<void>;
 };
 export function FarmerForm({
-  action,
+  action: requestedAction,
   data,
   season,
   lot,
@@ -56,11 +59,16 @@ export function FarmerForm({
     ),
   );
   const [type, setType] = useState(
-    activityType in activityLabels && activityType !== "HARVEST"
+    activityType in activityLabels
       ? activityType
-      : "OTHER",
+      : "IRRIGATION",
   );
+  const action = requestedAction === "log" && type === "HARVEST" ? "harvest" : requestedAction;
   const [files, setFiles] = useState<File[]>([]);
+  const [publicPhotos, setPublicPhotos] = useState(true);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
+  const [recordSaved, setRecordSaved] = useState(false);
+  const pending = useRef<{path:string;text:string;lotId?:string}|null>(null);
   const key = useRef(crypto.randomUUID());
   const initialVersion = useRef(season?.version ?? lot?.version);
   const now = localNow();
@@ -84,12 +92,13 @@ export function FarmerForm({
       : Boolean(season);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || !validContext) return;
+    if (busy || preparingPhotos || !validContext) return;
     setBusy(true);
     setError("");
     const form = new FormData(e.currentTarget);
     const text = (k: string) => String(form.get(k) ?? "").trim();
     const num = (k: string) => (text(k) ? Number(text(k)) : null);
+    let createdLotId:string|undefined;
     const send = <T,>(path: string, body: object, method = "POST") =>
       api<T>(path, {
         method,
@@ -99,7 +108,11 @@ export function FarmerForm({
     let savedText = "";
     let uploadPath = "";
     try {
-      if (isSeason) {
+      if (pending.current) {
+        uploadPath = pending.current.path;
+        savedText = pending.current.text;
+        createdLotId = pending.current.lotId;
+      } else if (isSeason) {
         const body = {
           area_id: selectedArea,
           name: text("name"),
@@ -161,9 +174,11 @@ export function FarmerForm({
             unit: text("unit"),
             initial_quality: text("initial_quality"),
             notes: text("notes") || null,
+            complete_season:text("complete_season")==="yes",
           },
         );
-        savedText = `Đã tạo lô ${r.lot.code}. Mùa vụ vẫn hoạt động để ghi nhận các đợt thu hoạch tiếp theo.`;
+        createdLotId=r.lot.id;
+        savedText = text("complete_season")==="yes"?"Đã thu hoạch và hoàn tất mùa vụ.":"Đã lưu đợt thu hoạch. Mùa vụ vẫn đang canh tác.";
         uploadPath = `/api/lots/${r.lot.id}/files`;
       } else if (action === "task" && season) {
         await send(`/api/farmer/seasons/${season.id}/tasks`, {
@@ -185,29 +200,25 @@ export function FarmerForm({
           "Đã gửi bàn giao cho Packer. Trạng thái sẽ cập nhật khi cơ sở tiếp nhận hoặc từ chối.";
       }
       if (uploadPath && files.length) {
-        const failed: string[] = [];
+        pending.current = {path:uploadPath,text:savedText,lotId:createdLotId};
+        setRecordSaved(true);
+        const failed: File[] = [];
+        let uploadError = "";
         for (const file of files) {
-          const payload = new FormData();
-          payload.append("file", file);
-          if (action === "harvest") {
-            payload.append("document_type", "HARVEST_EVIDENCE");
-            payload.append("is_public", "false");
-          }
           try {
-            const response = await fetch(API_URL + uploadPath, {
-              method: "POST",
-              credentials: "include",
-              body: payload,
-            });
-            if (!response.ok) throw new Error();
-          } catch {
-            failed.push(file.name);
+            await uploadEvidence(uploadPath, file, publicPhotos, action === "harvest");
+          } catch (error) {
+            failed.push(file);
+            uploadError = error instanceof Error ? error.message : "Không lưu được ảnh. Vui lòng thử lại.";
           }
         }
-        if (failed.length)
-          savedText += ` Hồ sơ đã lưu, nhưng ảnh chưa tải được: ${failed.join(", ")}. Mở hồ sơ để bổ sung, không tạo lại hoạt động.`;
+        setFiles(failed);
+        if (failed.length) {
+          setError(`${uiText("Hồ sơ đã lưu. Ảnh chưa lưu, hãy thử lại.")} ${uiText(uploadError)}`);
+          return;
+        }
       }
-      await onSaved(savedText);
+      await onSaved(savedText,createdLotId);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Không thể lưu hồ sơ.");
     } finally {
@@ -220,8 +231,8 @@ export function FarmerForm({
       onClose={busy ? undefined : onClose}
       wide
     >
-      <div className="farmer-workspace">
-        <div className="farm-row">
+      <div className="farmer-workspace farmer-app-form">
+        <div className="farm-row app-form-heading">
           <div>
             <h2 id="farmer-form-title">{uiText(title)}</h2>
             <p>
@@ -229,16 +240,17 @@ export function FarmerForm({
                 ? `${season.area} · ${season.crop} · ${season.name}`
                 : lot
                   ? `${lot.code} · ${lot.area} · ${lot.crop}`
-                  : uiText("Kế thừa cây trồng và ranh giới từ vùng đã chọn.")}
+                  : ""}
             </p>
           </div>
           <button
             type="button"
-            className="farm-button secondary"
+            className="farm-button secondary app-form-close"
+            aria-label={uiText("Đóng")}
             onClick={onClose}
             disabled={busy}
           >
-            {uiText("Đóng ")}</button>
+            <X size={20}/></button>
         </div>
         {error && (
           <p role="alert" className="farm-message error">
@@ -252,7 +264,8 @@ export function FarmerForm({
               : uiText("Không tìm thấy mùa vụ hoặc lô phù hợp. Đóng form và chọn hồ sơ trong danh sách.")}
           </p>
         ) : (
-          <form onSubmit={submit} className="farm-form">
+          <form onSubmit={submit} className="farm-form" data-tour={isSeason?"farmer-season-form":action==="handover"?"farmer-handover-form":action==="harvest"||type==="HARVEST"?"farmer-harvest-form":"farmer-log-form"}>
+            <fieldset className="evidence-business-fields" disabled={recordSaved||busy}>
             
             {isSeason && (
               <div className="farm-form-grid">
@@ -290,16 +303,8 @@ export function FarmerForm({
                     placeholder={uiText("Ví dụ: Vụ Đông Xuân 2026–2027")}
                   />
                 </Field>
-                <Field label={uiText("Loại cây kế thừa")}>
-                  <input value={currentArea?.crop ?? ""} readOnly />
-                </Field>
-                <Field label={uiText("Giống cây (tùy chọn)")}>
-                  <input
-                    name="variety"
-                    maxLength={255}
-                    defaultValue={season?.variety ?? ""}
-                  />
-                </Field>
+                <p className="app-inherited-crop">{currentArea?.crop}</p>
+
                 <Field
                   label={uiText(`Diện tích thực tế (ha) * · tối đa ${number(currentArea?.areaHectares ?? 0, uiText.locale)}`)}
                 >
@@ -321,6 +326,14 @@ export function FarmerForm({
                     type="date"
                     required
                     defaultValue={season?.startDate ?? now.slice(0, 10)}
+                  />
+                </Field>
+                <details className="app-form-extra"><summary>{uiText("Thông tin thêm")}</summary>
+                <Field label={uiText("Giống cây (tùy chọn)")}>
+                  <input
+                    name="variety"
+                    maxLength={255}
+                    defaultValue={season?.variety ?? ""}
                   />
                 </Field>
                 <Field label={uiText("Ngày thu hoạch dự kiến (tùy chọn)")}>
@@ -348,6 +361,7 @@ export function FarmerForm({
                     defaultValue={season?.endDate ?? ""}
                   />
                 </Field>
+                </details>
                 <Field label={uiText("Trạng thái *")}>
                   <select
                     name="status"
@@ -367,17 +381,13 @@ export function FarmerForm({
                 </Field>
               </div>
             )}
-            {action === "log" && season && (
-              <>
-                <div className="farm-form-grid">
-                  <Field label={uiText("Loại hoạt động *")}>
+            {requestedAction === "log" && season && <div className="farm-form-grid">                  <Field label={uiText("Loại hoạt động *")}>
                     <select
-                      value={type}
+                      data-tour="farmer-log-type" value={type}
                       disabled={Boolean(task)}
                       onChange={(e) => setType(e.target.value)}
                     >
                       {Object.entries(activityLabels)
-                        .filter(([t]) => t !== "HARVEST")
                         .map(([t, l]) => (
                           <option key={t} value={t}>
                             {uiText(l)}
@@ -385,6 +395,10 @@ export function FarmerForm({
                         ))}
                     </select>
                   </Field>
+</div>}
+            {action === "log" && season && (
+              <>
+                <div className="farm-form-grid">
                   <Field label={uiText("Ngày giờ thực hiện *")}>
                     <input
                       name="occurred_at"
@@ -553,6 +567,7 @@ export function FarmerForm({
             )}
             {action === "harvest" && season && (
               <>
+                <Field label={uiText("Đợt thu hoạch *")}><select name="complete_season" defaultValue="yes"><option value="yes">{uiText("Thu hoạch hết — kết thúc mùa vụ")}</option><option value="no">{uiText("Thu hoạch một phần — tiếp tục canh tác")}</option></select></Field>
                 
                 <div className="farm-form-grid">
                   <Field label={uiText("Ngày thu hoạch *")}>
@@ -671,58 +686,40 @@ export function FarmerForm({
                 )}
               </>
             )}
-            {!isSeason && (
-              <Field
-                label={
-                  type === "OTHER" && action === "log"
-                    ? uiText("Nội dung công việc *")
-                    : uiText("Ghi chú (tùy chọn)")
-                }
-              >
+            {!isSeason && type === "OTHER" && action === "log" && (
+              <Field label={uiText("Nội dung công việc *")}>
+                <textarea name="notes" rows={3} maxLength={2000} required minLength={3}/>
+              </Field>
+            )}
+            {!isSeason && <details className="app-form-extra">
+              <summary>{uiText("Ghi chú (tùy chọn)")}</summary>
+            {!(type === "OTHER" && action === "log") && (
+              <Field label={uiText("Ghi chú (tùy chọn)")}>
                 <textarea
                   name="notes"
                   rows={3}
                   maxLength={2000}
-                  required={type === "OTHER" && action === "log"}
-                  minLength={type === "OTHER" ? 3 : undefined}
                 />
               </Field>
             )}
-            {["log", "harvest"].includes(action) && (
-              <Field label={uiText("Ảnh minh chứng (tùy chọn, tối đa 5 ảnh)")}>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  onChange={(e) => {
-                    const chosen = Array.from(e.target.files ?? []);
-                    if (chosen.length > 5) {
-                      setError("Chọn tối đa 5 ảnh.");
-                      e.target.value = "";
-                      setFiles([]);
-                    } else {
-                      setFiles(chosen);
-                      setError("");
-                    }
-                  }}
-                />
-              </Field>
-            )}
+            </details>}
+            </fieldset>
+            {["log", "harvest"].includes(action) && <div className="evidence-field"><strong>{uiText("Ảnh minh chứng")}</strong><EvidencePicker files={files} onChange={setFiles} disabled={busy} isPublic={publicPhotos} onPublicChange={setPublicPhotos} onProcessingChange={setPreparingPhotos}/></div>}
             <div className="farmer-actions">
               <button
                 type="submit"
                 className="farm-button"
                 disabled={
-                  busy || (action === "handover" && !data.packers.length)
+                  busy || preparingPhotos || (action === "handover" && !data.packers.length)
                 }
               >
                 {busy
                   ? uiText("Đang lưu…")
-                  : action === "harvest"
+                  : recordSaved ? uiText("Thử lưu ảnh lại") : action === "harvest"
                     ? uiText("Xác nhận thu hoạch & tạo lô")
                     : action === "handover"
                       ? uiText("Gửi yêu cầu bàn giao")
-                      : uiText("Lưu")}
+                      : action === "log" ? uiText("Lưu nhật ký") : uiText("Lưu")}
               </button>
               <button
                 type="button"

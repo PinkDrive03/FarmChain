@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   transpilePackages: ["three"],
   async rewrites() {
+    // Hosted deployments use the authenticated server gateway below.
+    if (process.env.FARMCHAIN_PROXY_SECRET) return [];
     const backend = (process.env.FARMCHAIN_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
     return [{ source: "/backend/:path*", destination: `${backend}/:path*` }];
   },

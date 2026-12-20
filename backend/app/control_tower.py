@@ -54,7 +54,8 @@ def projection(db, user, *, start=None, end=None, province=None, organization=No
     for qr in db.query(QRCode):
         codes[qr.lot_id].append(qr.batch_code)
     selected, ancestors, eligible = {}, {}, set()
-    query = q.casefold().strip()
+    from .record_labels import original_trace_code
+    query = original_trace_code(q.strip()).casefold()
     for l in lots.values():
         family = [lots[i] for i in ancestry(l.lot_id) if i in lots]
         roots = [p for p in family if not parents[p.lot_id]]
@@ -104,11 +105,14 @@ def projection(db, user, *, start=None, end=None, province=None, organization=No
     config = policy(db)
     waiting = {"HANDOVER_PENDING","RECEIVED","PACKAGED","QA_PENDING","QA_REVIEWING","QA_SUPPLEMENT","QA_RETEST_PENDING"}
     lot_json = []
+    from .facility import input_quality
+    from .packer import is_finished
     for l in selected.values():
         origins = ancestors[l.lot_id]
         changed = l.updated_at or l.created_at
         hours = (utcnow()-instant(changed)).total_seconds()/3600
         lot_json.append({**serialize_lot(db,l),"createdAt":as_iso(l.created_at),"updatedAt":as_iso(changed),
+            "inputQuality":input_quality(db,l) if not is_finished(db,l) else {"status":"NOT_APPLICABLE"},
             "harvestDate":str(l.harvest_date),"isHarvest":not parents[l.lot_id],
             "originAreaIds":list({p.area_id for p in origins}),"qrCodes":codes[l.lot_id],
             "farmer":", ".join(sorted({users[p.created_by_user_id].full_name for p in origins if p.created_by_user_id in users})),
@@ -156,8 +160,10 @@ def drill(data, metric):
     if metric=="chain": return [c for c in data["chain"] if c["status"]!="CONFIRMED"]
     if metric=="alerts": return [a for a in data["alerts"] if a["status"] in {"OPEN","VERIFY_REQUESTED"}]
     predicates={"harvest":lambda l:l["isHarvest"],"receiving":lambda l:l["status"]=="HANDOVER_PENDING",
-        "packaging":lambda l:l["status"]=="RECEIVED","qa":lambda l:l["status"] in {"QA_PENDING","QA_REVIEWING","QA_SUPPLEMENT","QA_RETEST_PENDING"},
-        "stalled":lambda l:l["stalled"],**{k:lambda l,s=s:l["status"]==s for k,s in [("approved","APPROVED"),("rejected","REJECTED"),("quarantine","QUARANTINED"),("recall","RECALLED")]}}
+        "packaging":lambda l:l["status"]=="RECEIVED" and l.get("inputQuality",{}).get("status")=="APPROVED",
+        "qa":lambda l:l["status"] in {"QA_PENDING","QA_REVIEWING","QA_SUPPLEMENT","QA_RETEST_PENDING"} or l["status"]=="RECEIVED" and l.get("inputQuality",{}).get("status")=="PENDING",
+        "rejected":lambda l:l["status"]=="REJECTED" or l["status"]=="RECEIVED" and l.get("inputQuality",{}).get("status")=="REJECTED",
+        "stalled":lambda l:l["stalled"],**{k:lambda l,s=s:l["status"]==s for k,s in [("approved","APPROVED"),("quarantine","QUARANTINED"),("recall","RECALLED")]}}
     return [l for l in data["lots"] if metric not in predicates or predicates[metric](l)]
 
 

@@ -56,6 +56,7 @@ def main() -> None:
             "worker",
             "deploy-contract",
             "clear-business",
+            "enable-facility-demo",
         ],
     )
     parser.add_argument("--confirm-database")
@@ -84,6 +85,12 @@ def main() -> None:
         print(
             "Created initial administrator and base catalogs. No business demo data was inserted."
         )
+    if args.command == "enable-facility-demo":
+        from .facility import enable_demo_facility
+        with operation_sessions() as db:
+            enable_demo_facility(db)
+            db.commit()
+        print("Enabled organization-scoped packing and QA rights for the existing demo facility only.")
     if args.command in {"backup", "restore"}:
         from .operations import backup, restore
 

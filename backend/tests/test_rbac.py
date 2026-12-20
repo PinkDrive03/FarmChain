@@ -190,6 +190,8 @@ def test_full_farmer_packer_qa_customer_admin_workflow_and_persistence():
         assert received.status_code == 200, received.text
         lot = received.json()["lot"]
         assert lot["status"] == "RECEIVED"
+        from facility_helpers import input_result
+        lot=input_result(packer,lot)
         packaged = packer.post(
             f"/api/lots/{lot['id']}/package",
             headers={"Idempotency-Key": f"package-{code}"},
@@ -197,6 +199,7 @@ def test_full_farmer_packer_qa_customer_admin_workflow_and_persistence():
                 "expected_version": lot["version"],
                 "packaged_kg": 118,
                 "handler_name": "Trần Hoài An",
+                "qa_org_id": "org-enterprise",
                 "steps": "Phân loại, làm sạch và đóng thùng",
             },
         )

@@ -95,7 +95,8 @@ def test_signed_outbox_confirmation_reconciliation_and_live_verification(local_c
         db.commit()
         ids = process_outbox(db, limit=5, web3=web3, contract=contract, private_key=key)
         rows = db.query(ChainOutbox).filter_by(entity_id=lot["id"]).all()
-        assert len(rows) == 3 and len(ids) == 3
+        assert len(rows) == 5 and len(ids) == 5
+        assert {r.event_type for r in rows} >= {"INPUT_QA_APPROVED", "QA_ASSIGNED"}
         for row in rows:
             assert row.status == "CONFIRMED", row.last_error
             assert row.tx_hash.startswith("0x") and row.block_number > 0
@@ -188,6 +189,7 @@ def test_packer_packaging_and_qa_events_anchor_real_mass_balance(local_chain):
                 "loss_kg": 2,
                 "byproduct_kg": 1,
                 "byproduct_note": "Phụ phẩm thử nghiệm để xử lý riêng",
+                "require_finished_inspection": True,
                 "note": "Kiểm thử bằng chứng cân bằng khối lượng trên EVM local",
             },
         )["lots"][0]

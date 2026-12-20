@@ -1,0 +1,50 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { BadgeCheck, ChevronDown, Leaf, MapPin, MessageCircle, Route, Share2, ShieldCheck } from "lucide-react";
+import { useT, UiText } from "@/components/language-provider";
+import { dateText, dateTimeText, publicFile, verificationLabel, type Passport } from "@/lib/customer";
+import { type ReactNode } from "react";
+
+const OriginMap=dynamic(()=>import("./customer-map"),{ssr:false,loading:()=> <p><UiText text="Đang mở bản đồ nguồn gốc…"/></p>});
+const stages=[{name:"Gieo trồng",types:["SOWING","PLANTING"]},{name:"Chăm sóc",types:["WATERING","FERTILIZING","IRRIGATION","FERTILIZER","PESTICIDE","CARE","WEEDING","PEST_CHECK","OTHER"]},{name:"Thu hoạch",types:["HARVESTED","HARVEST"]},{name:"Tiếp nhận",types:["RECEIVED"]},{name:"Đóng gói",types:["PACKAGED","PACKAGING"]},{name:"Kiểm định",types:["INPUT_QA_APPROVED","INPUT_QA_REJECTED","QA_STARTED","QA_ASSIGNED","QA_APPROVED","QA_REJECTED"]},{name:"Phát hành QR",types:["QR_ISSUED","QR_REVALIDATED"]}];
+
+function PassportSection({title,icon,summary,children,id,tourId}:{title:string;icon:ReactNode;summary?:string;children:ReactNode;id?:string;tourId?:string}) {
+  return <details data-tour={tourId} className="passport-section" id={id}><summary>{icon}<span><strong>{title}</strong>{summary&&<small>{summary}</small>}</span><ChevronDown size={18}/></summary><div className="passport-section-body">{children}</div></details>;
+}
+
+export function ProductPassport({data:p,feedback}:{data:Passport;feedback:ReactNode}) {
+  const t=useT();
+  const image=p.documents.find(d=>d.mimeType.startsWith("image/")&&["PRODUCT_IMAGE","PRODUCT_PHOTO"].includes(d.type));
+  const activities=p.cultivationLogs.map(l=>({id:l.id,type:l.activity,title:({SOWING:"Gieo trồng",PLANTING:"Trồng cây",WATERING:"Tưới nước",IRRIGATION:"Tưới nước",FERTILIZING:"Bón phân",FERTILIZER:"Bón phân",PESTICIDE:"Phun thuốc",HARVEST:"Thu hoạch"} as Record<string,string>)[l.activity]||"Chăm sóc",actor:l.actor,occurredAt:l.occurredAt,verificationStatus:"NOT_ANCHORED",detail:l.detail,data:l.data,files:l.files??[]}));
+  const events=[...p.timeline.map(event=>({...event,files:[] as {id:string;url:string}[]})),...activities.filter(a=>!p.timeline.some(e=>e.id===a.id))].sort((a,b)=>a.occurredAt.localeCompare(b.occurredAt));
+  const quality=p.qa.decision==="INPUT_APPROVAL_INHERITED"?"Nguyên liệu đạt kiểm định đầu vào":p.qa.decision==="APPROVED"?"Đạt kiểm định":p.qa.decision==="REJECTED"?"Không đạt kiểm định":"Chưa công khai kiểm định";
+  async function share(){const url=window.location.href;if(navigator.share)await navigator.share({title:p.name,url}).catch(()=>{});else await navigator.clipboard?.writeText(url);}
+  return <article className="app-passport">
+    {p.recall.active&&<section data-tour="customer-recall" className="consumer-recall" role="alert"><h2>{t(p.status==="RECALLED"?"Sản phẩm đang bị thu hồi":"Sản phẩm đang được cách ly")}</h2><p>{t(p.recall.message||"Lô đang bị cách ly hoặc thu hồi. Không tiếp tục lưu chuyển.")}</p><p>{t("Ngừng sử dụng và liên hệ nơi cung cấp để được hướng dẫn.")}</p></section>}
+    <section data-tour="customer-product" className="consumer-product-hero"><div className={`consumer-product-image${image ? "" : " app-product-no-image"}`}>{image?<img src={publicFile(image.url)} alt={p.name}/>:<Leaf size={48} strokeWidth={1.4} aria-label={t("Chưa có hình ảnh sản phẩm được công khai")}/>}</div><div className="app-product-heading"><span className="app-product-code">{p.code}</span><h1>{p.name}</h1><p>{p.crop} · {[...new Set(p.growingAreas.map(a=>a.province).filter(Boolean))].join(" · ")||t("Chưa khai báo tỉnh")}</p><span className="app-quality-badge" data-result={p.qa.decision||"UNKNOWN"}><BadgeCheck size={16}/>{t(quality)}</span></div></section>
+    <dl className="consumer-facts app-product-dates"><Fact label={t("Thu hoạch")} value={dateText(p.harvestDate,t.locale)}/><Fact label={t("Đóng gói")} value={dateText(p.packagedAt,t.locale)}/><Fact label={t("Hạn dùng")} value={p.packaging?.expiry_date?dateText(p.packaging.expiry_date,t.locale):t("Chưa công khai")}/></dl>
+    <div className="app-passport-sections"><PassportSection title={t("Phân loại & đóng gói")} icon={<BadgeCheck size={23}/>}><dl><Fact label={t("Cơ sở thu mua & đóng gói")} value={p.packingFacility?.name||t("Chưa công khai")}/><Fact label={t("Phân hạng thành phẩm")} value={p.grading?.finished||t("Chưa phân loại")}/></dl>{p.grading?.sources.map(source=><p key={source.code}>{source.code} · {source.grade||t("Chưa phân loại")}</p>)}{p.packaging?.specification&&<p>{t("Quy cách: ")}{p.packaging.specification}</p>}</PassportSection>
+      <PassportSection tourId="customer-origins" title={t("Nguồn gốc & vùng trồng")} summary={`${p.growingAreas.length} ${t("vùng trồng")}`} icon={<MapPin size={23}/>}>
+        <div className="consumer-origin-list">{p.growingAreas.map(area=><section key={area.code} id={`source-${area.code}`}><h3>{area.name}</h3><p>{area.organization}</p><dl><Fact label={t("Tỉnh / thành phố")} value={area.province||t("Chưa khai báo")}/><Fact label={t("Cây trồng / diện tích")} value={`${area.crop} · ${area.areaHectares} ha`}/></dl><details><summary>{t("Mùa vụ & lô nguồn")}</summary>{p.genealogy.nodes.filter(n=>n.isHarvest&&n.areaId===area.code).map(n=><p key={n.code}>{n.code} · {dateText(n.harvestDate,t.locale)}</p>)}{p.growingSeasons.filter(s=>s.areaId===area.code).map(s=><p key={s.id}>{s.name} · {dateText(s.startDate,t.locale)}{s.endDate&&` – ${dateText(s.endDate,t.locale)}`}</p>)}</details></section>)}</div><OriginMap areas={p.growingAreas}/>
+      </PassportSection>
+      <PassportSection tourId="customer-journey" title={t("Hành trình sản phẩm")} icon={<Route size={23}/>}>
+        <ol className="consumer-timeline">{stages.map((stage,index)=>{const entries=events.filter(e=>stage.types.includes(e.type));return <li key={stage.name}><span className={entries.length?"recorded":""}>{index+1}</span><div><h3>{t(stage.name)}</h3>{entries.length?<details><summary>{dateText(entries[0].occurredAt,t.locale)} · {entries.length} {t("bản ghi")}</summary>{entries.map(event=><div key={event.id} id={`event-${event.id}`}><strong>{t(event.title)}</strong><p>{event.actor} · {dateTimeText(event.occurredAt,t.locale)}</p>{"detail" in event&&typeof event.detail==="string"&&event.detail&&<p>{String(event.detail)}</p>}{"data" in event&&typeof event.data==="object"&&event.data!==null&&<ActivityData data={event.data}/>}<small>{t(verificationLabel(event.verificationStatus))}</small>{"files" in event&&<PublicPhotos files={event.files}/>}</div>)}</details>:<small>{t("Chưa ghi nhận")}</small>}{stage.name==="Thu hoạch"&&<PublicPhotos files={p.documents.filter(d=>d.type==="HARVEST_EVIDENCE")}/>}</div></li>;})}</ol>
+      </PassportSection>
+      <PassportSection tourId="customer-quality" title={t("Kiểm định & chứng nhận")} summary={t(quality)} icon={<BadgeCheck size={23}/>}>
+        <h3>{t("Kết quả kiểm định công khai")}</h3><p>{p.qa.reason||t("Chưa có nhận xét được công khai.")}</p><p>{dateText(p.qa.reviewedAt,t.locale)}</p>{p.packaging?.specification&&<p>{t("Quy cách: ")}{p.packaging.specification}</p>}
+        <h3>{t("Chứng nhận")}</h3>{p.certificates.length?p.certificates.map((c,index)=><details key={index}><summary>{c.type} · {t(c.isCurrentlyValid?"Trong thời hạn":"Ngoài thời hạn")}</summary><p>{c.issuer} · {c.number}</p><p>{c.scope||t("Chưa công khai")}</p><p>{dateText(c.validFrom,t.locale)} – {dateText(c.validTo,t.locale)}</p><small>{t(c.kind==="INTERNAL"?"Hồ sơ kiểm định nội bộ":"Tài liệu chứng nhận bên ngoài được ghi nhận trong hệ thống")}</small></details>):<p>{t("Chưa có chứng nhận công khai.")}</p>}
+      </PassportSection>
+      <PassportSection tourId="customer-verification" title={t("Xác minh dữ liệu")} summary={t(verificationLabel(p.blockchain.status))} icon={<ShieldCheck size={23}/>} id="blockchain">
+        <p>{t("Xác minh sự kiện gần nhất của lô, không thay thế kiểm định chất lượng.")}</p>{p.blockchain.events.map(event=><div className="consumer-chain-event" key={event.eventId}><strong>{p.timeline.find(e=>e.id===event.eventId)?.title||t("Bản ghi hành trình")}</strong><p>{t(verificationLabel(event.status))}</p><small>{event.txHash||t("Chưa có giao dịch được ghi nhận")}</small>{event.blockNumber!=null&&<small>{t("Khối: ")}{event.blockNumber}</small>}{event.txHash&&event.chainId&&[1,11155111].includes(event.chainId)&&<a href={`https://${event.chainId===11155111?"sepolia.":""}etherscan.io/tx/${event.txHash}`} target="_blank" rel="noreferrer">{t(event.chainId===11155111?"Xem trên mạng thử nghiệm Sepolia":"Xem giao dịch Ethereum")}</a>}</div>)}
+      </PassportSection>
+    </div>
+    <div className="app-passport-actions"><button className="consumer-ask-mammo" onClick={()=>window.dispatchEvent(new CustomEvent("farmchain:open-assistant",{detail:{tab:"chat"}}))}><MessageCircle size={19}/>{t("Hỏi Mầm Mơ")}</button><button aria-label={t("Chia sẻ hồ sơ")} onClick={()=>void share()}><Share2 size={20}/></button></div>
+    <details data-tour="customer-feedback" className="app-secondary-details"><summary>{t("Báo cáo vấn đề")}</summary>{feedback}</details><a className="app-qr-link" href={publicFile(p.qrUrl)} target="_blank" rel="noreferrer">{t("Xem QR của hồ sơ này")}</a><small className="app-checked-at">{t("Cập nhật: ")}{dateTimeText(p.checkedAt,t.locale)}</small>
+  </article>;
+}
+function Fact({label,value}:{label:string;value:string}){return <div><dt>{label}</dt><dd>{value}</dd></div>;}
+
+function ActivityData({data}:{data:object}){const d=data as Record<string,unknown>;const values=[d.product,d.amount!=null?`${d.amount} ${d.unit??""}`:null,d.method,d.area_ha!=null?`${d.area_ha} ha`:null].filter(v=>v!==null&&v!==undefined&&v!=="");return values.length?<p>{values.map(String).join(" · ")}</p>:null;}
+
+function PublicPhotos({files}:{files:{id:string;url:string}[]}){const t=useT();return files.length?<div className="evidence-gallery">{files.map(file=><a key={file.id} href={publicFile(file.url)} target="_blank" rel="noreferrer"><img src={publicFile(file.url)} alt={t("Ảnh minh chứng")} loading="lazy"/></a>)}</div>:null;}

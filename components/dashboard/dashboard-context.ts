@@ -1,16 +1,10 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { DashboardData, Lot } from "@/lib/api";
-
-export type WorkflowAction = "handover" | "receive" | "package" | "approve" | "reject" | "reject-handover";
+import type { DashboardData } from "@/lib/api";
 
 type DashboardContextValue = {
   data: DashboardData;
-  searchQuery: string;
-  actionBusy: string | null;
-  onCreateLot: () => void;
-  onAction: (lot: Lot, action: WorkflowAction) => void;
   onRefresh: () => void;
 };
 

@@ -6,7 +6,7 @@ import hashlib
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from pydantic import Field
 from sqlalchemy.orm import Session
 
@@ -88,6 +88,7 @@ def activity_json(db, activity, log):
             {
                 "id": f.file_id,
                 "name": f.file_name,
+                "mimeType": f.mime_type,
                 "url": f"/api/farmer/activities/{activity.activity_id}/files/{f.file_id}",
             }
             for f in files
@@ -336,6 +337,7 @@ class HarvestBody(BaseModel):
     unit: Literal["kg", "t"] = "kg"
     initial_quality: str = Field(min_length=2, max_length=255)
     notes: str | None = Field(default=None, max_length=2000)
+    complete_season: bool = False
 
 
 @router.post("/seasons/{season_id}/harvests", status_code=201)
@@ -359,6 +361,7 @@ def harvest(
             initial_quality=body.initial_quality,
             harvest_notes=body.notes,
             record_harvest=True,
+            complete_season=body.complete_season,
         ),
         db,
         user,
@@ -679,9 +682,9 @@ def own_activity(db, user, activity_id):
 
 @router.post("/activities/{activity_id}/files", status_code=201)
 async def activity_upload(
-    activity_id: str, db: DB, user: Farmer, file: UploadFile = File(...)
+    activity_id: str, db: DB, user: Farmer, file: UploadFile = File(...), is_public: bool = Form(False)
 ):
-    from .api_files import validate_file, store_file
+    from .api_files import validate_file, persist_file
     from .settings import settings
 
     activity, log = own_activity(db, user, activity_id)
@@ -690,32 +693,22 @@ async def activity_upload(
             409, "Nhật ký đã khóa sau bàn giao; dùng yêu cầu bổ sung chứng từ theo lô."
         )
     data = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
+    await file.close()
     if not data or len(data) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, "Ảnh rỗng hoặc vượt giới hạn dung lượng.")
     mime = validate_file(data, file.content_type)
     if not mime.startswith("image/"):
         raise HTTPException(422, "Minh chứng hoạt động cần là ảnh JPEG/PNG/WebP.")
     file_id = uid("file")
-    location = await store_file(file_id, data, mime)
-    row = FileAsset(
-        file_id=file_id,
-        uploaded_by_user_id=user.user_id,
-        organization_id=user.organization_id,
-        file_name=Path((file.filename or "evidence").replace("\\", "/")).name[:200],
-        storage_url=location,
-        mime_type=mime,
-        file_size=len(data),
-        checksum=hashlib.sha256(data).hexdigest(),
-        uploaded_at=utcnow(),
-    )
-    db.add(row)
-    db.flush()
+    name = Path((file.filename or "evidence").replace("\\", "/")).name.replace("\r", "").replace("\n", "")[:200]
+    row = await persist_file(db, user, file_id, data, mime, name)
     db.add(
         CultivationActivityAttachment(
             activity_id=activity_id,
             file_id=file_id,
             caption="Minh chứng canh tác",
             attached_at=utcnow(),
+            is_public=is_public,
         )
     )
     enqueue_registry(
@@ -745,4 +738,4 @@ async def activity_file(activity_id: str, file_id: str, db: DB, user: Farmer):
     own_activity(db, user, activity_id)
     if not db.get(CultivationActivityAttachment, (activity_id, file_id)):
         raise HTTPException(404, "Không tìm thấy ảnh minh chứng.")
-    return await serve_file(db.get(FileAsset, file_id))
+    return await serve_file(db.get(FileAsset, file_id), db)

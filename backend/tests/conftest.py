@@ -9,7 +9,13 @@ from pathlib import Path
 TEST_DIRECTORY = tempfile.TemporaryDirectory(prefix="farmchain-tests-")
 TEST_DB = Path(TEST_DIRECTORY.name) / "test.db"
 
-os.environ["FARMCHAIN_DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
+test_url=os.getenv("FARMCHAIN_TEST_DATABASE_URL","")
+if test_url:
+    from sqlalchemy.engine import make_url
+    parsed=make_url(test_url)
+    if not parsed.drivername.startswith('mysql') or not (parsed.database or '').startswith('farmchain_test_trace_'):
+        raise RuntimeError('Only a separate farmchain_test_trace_* MySQL database can be used for persistence tests.')
+os.environ["FARMCHAIN_DATABASE_URL"] = test_url or f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["FARMCHAIN_DEMO_MODE"] = "true"
 os.environ["FARMCHAIN_PASSWORD_ITERATIONS"] = "1000"
 os.environ["FARMCHAIN_ENV"] = "test"

@@ -7,7 +7,7 @@ from test_upgrade import client_for
 from test_farmer_workflow import post
 
 
-def source(farmer, packer, qty, received=None, disposition="UNEXPLAINED"):
+def source(farmer, packer, qty, received=None, disposition="UNEXPLAINED", inspect_input=True):
     root = post(
         farmer,
         "/api/lots",
@@ -42,6 +42,9 @@ def source(farmer, packer, qty, received=None, disposition="UNEXPLAINED"):
         },
         expected=200,
     )["lot"]
+    if inspect_input:
+        from facility_helpers import input_result
+        result=input_result(packer,result)
     return root, result
 
 
@@ -152,13 +155,14 @@ def test_expiry_blocks_commercial_qr_and_dispatch(monkeypatch):
                 ],
                 "outputs": [output],
                 "output_kind": "FINISHED",
+                "require_finished_inspection": True,
                 "note": "Mẻ kiểm thử điều kiện hạn dùng",
             },
         )["lots"][0]
         f = post(
             packer,
             f"/api/packer/lots/{f['id']}/submit-qa",
-            {"expected_version": f["version"], "note": "Kiểm định lô có hạn dùng"},
+            {"expected_version": f["version"], "qa_org_id":"org-enterprise", "note": "Kiểm định lô có hạn dùng"},
             expected=200,
         )["lot"]
         items = qa.get(f"/api/lots/{f['id']}/checklist").json()["items"]
@@ -263,6 +267,7 @@ def test_wms_partial_receipt_many_to_many_packaging_qa_supplement_qr_dispatch_re
             "byproduct_kg": 5,
             "byproduct_note": "Phụ phẩm phân loại, ghi nhận để xử lý riêng",
             "output_kind": "FINISHED",
+            "require_finished_inspection": True,
             "note": "Mẻ thử nhiều nguồn và nhiều thành phẩm",
         }
         key = uuid.uuid4().hex
@@ -299,7 +304,7 @@ def test_wms_partial_receipt_many_to_many_packaging_qa_supplement_qr_dispatch_re
             == 409
         )
         work = packer.get("/api/packer/workspace").json()
-        target = work["qaOrganizations"][0]["id"]
+        target = qa.get("/api/auth/me").json()["user"]["organizationId"]  # Preserve the historical delegated-QA regression.
         recipient = next(o["id"] for o in work["recipients"] if o["type"] == "CUSTOMER")
         assert (
             packer.post(
@@ -541,7 +546,7 @@ def test_inventory_adjustments_mass_validation_expiry_and_duplicates():
         assert packer.post("/api/batches/transform", json=bad).status_code == 422
         bad["outputs"][0]["packaging"]["expiry_basis"] = "Nhãn kỹ thuật thử nghiệm"
         result = post(packer, "/api/batches/transform", bad)
-        assert result["lots"][0]["status"] == "PACKAGED"
+        assert result["lots"][0]["status"] == "APPROVED"
         with SessionLocal() as db:
             assert db.query(LotIncident).filter_by(lot_id=a["id"]).count() == 2
             assert db.get(HarvestLot, a["id"]).available_kg == 0

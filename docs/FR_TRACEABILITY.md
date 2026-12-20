@@ -1,4 +1,8 @@
-# FR/NFR traceability — cập nhật 03/12/2026
+# FR/NFR traceability — cập nhật 05/12/2026
+
+Luồng thu hoạch/QR mới nhất: [ghi nhận kg, kết thúc mùa vụ, bản đồ lịch sử, MySQL và QR thực](TRACE_FLOW_20261205.md). Migration 005 cho phép QR theo lô không buộc có danh mục GS1; giữ dữ liệu nguồn và các liên kết cũ.
+
+Yêu cầu đang áp dụng: [tích hợp cơ sở thu mua & đóng gói ngày 05/12/2026](FACILITY_INTEGRATION_20261205.md). Giao diện Packer và QA được hợp nhất thành 5 mục, kiểm định có 3 mục con. PACKER/QA vẫn là các quyền backend riêng theo tổ chức. Các bảng đối chiếu theo ngày bên dưới giữ lịch sử yêu cầu, số trang cũ không còn là tiêu chí hiện tại.
 
 Nguồn: FULL SYSTEM UPGRADE ngày 02/12 và yêu cầu GIS, Farmer, Packer và QA ngày 03/12. Ràng buộc giữ nguyên frontend áp dụng cho đợt backend 02/12; các màn hình Farmer/Packer/QA sau đó được người dùng yêu cầu cụ thể. Workspace không có bộ FR/NFR/Use Case gốc riêng để xác nhận các mã FR001–FR065; không suy đoán các mã này. Các mã dưới ánh xạ trực tiếp yêu cầu đã nhận.
 
@@ -95,3 +99,8 @@ Không có bản FR gốc đánh số đầy đủ trong workspace; bảng này 
 | PWA/offline | manifest/icons/consumer-sw/gateway no-store | scripts/test-consumer.mjs; không cache API hoặc passport |
 
 Không thêm thương mại điện tử/thanh toán. Hosting hiện chưa có HTTPS cấu hình nên chưa kiểm thử thiết bị thật.
+
+
+## Tinh gọn workflow — 04/12/2026
+
+Yêu cầu mới thay số trang 7/9/8/11 trước đây bằng Farmer 4, Packer 4, QA 3, Admin 5; Customer 3 điều hướng chính với Web/Mobile PWA dùng chung dữ liệu. Nghiệp vụ, schema, scope, audit, genealogy và outbox không bị xóa. Các yêu cầu cũ về số lượng trang được gộp vào hồ sơ/context/subview, không coi là yêu cầu bắt buộc phải giữ module độc lập. Xem [phân loại KEEP/MERGE/SIMPLIFY/REMOVE và kết quả](SIMPLIFICATION_20261204.md).

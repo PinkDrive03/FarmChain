@@ -14,6 +14,15 @@ import {
 import { Field } from "./farmer-ui";
 import { QaEvidence } from "./quality-forms";
 
+function blankSample(checklist: Checklist): Sample {
+  return {code:"",sampled_on:null,results:checklist.items.map(i=>({
+    item_id:i.id,actual_value:"",method:i.definition.method||"",
+    threshold:i.definition.threshold||"",unit:i.definition.unit||"",
+    reference:i.definition.reference||checklist.source||"",
+    assessment:"UNASSESSED",comment:"",evidence_ids:[],
+  }))};
+}
+
 export function QaInspectionEditor({
   request,
   checklist,
@@ -24,13 +33,16 @@ export function QaInspectionEditor({
   onReload: (s?: string) => Promise<void>;
 }) {
   const uiText = useT();
+  const checklistUnits = new Map(checklist.items.map(item => [item.id, item.definition.unit || ""]));
   const [draft, setDraft] = useState<InspectionDraft>(
-    request.draft ?? { samples: [], comment: "", evidence_ids: [] },
+    request.draft?.samples.length ? request.draft : { ...(request.draft ?? {comment:"",evidence_ids:[]}), samples:[blankSample(checklist)] },
   );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
-    [dirty, setDirty] = useState(!request.draft);
+    [dirty, setDirty] = useState(() => !request.draft?.samples.length || request.draft.samples.some(sample =>
+      sample.results.some(result => checklistUnits.get(result.item_id) !== result.unit)
+    ));
   const [decision, setDecision] = useState("APPROVED"),
     [reason, setReason] = useState(""),
     [files, setFiles] = useState<QaFile[]>([]);
@@ -38,6 +50,7 @@ export function QaInspectionEditor({
     lotVersion = useRef(request.lot.version),
     key = useRef(crypto.randomUUID());
   const [releaseHold, setReleaseHold] = useState(false);
+  const issueForm = useRef<HTMLFormElement>(null);
   function edit(next: InspectionDraft) {
     setDraft(next);
     setDirty(true);
@@ -78,21 +91,7 @@ export function QaInspectionEditor({
     });
   }
   function addSample() {
-    const sample: Sample = {
-      code: "",
-      sampled_on: null,
-      results: checklist.items.map((i) => ({
-        item_id: i.id,
-        actual_value: "",
-        method: i.definition.method || "",
-        threshold: i.definition.threshold || "",
-        unit: i.definition.unit || "",
-        reference: i.definition.reference || checklist.source || "",
-        assessment: "UNASSESSED",
-        comment: "",
-        evidence_ids: [],
-      })),
-    };
+    const sample = blankSample(checklist);
     edit({ ...draft, samples: [...draft.samples, sample] });
   }
   async function save(e: FormEvent) {
@@ -100,17 +99,30 @@ export function QaInspectionEditor({
     setBusy(true);
     setError("");
     try {
+      const draftWithChecklistUnits = {
+        ...draft,
+        samples: draft.samples.map(sample => ({
+          ...sample,
+          results: sample.results.map(result => ({
+            ...result,
+            unit: checklistUnits.get(result.item_id) ?? "",
+          })),
+        })),
+      };
       const r = await api<{ request: QaRequest }>(
         `/api/qa/requests/${request.id}/draft`,
         {
           method: "PUT",
-          body: JSON.stringify({ expected_version: version.current, draft }),
+          body: JSON.stringify({ expected_version: version.current, draft: draftWithChecklistUnits }),
         },
       );
       version.current = r.request.version;
+      lotVersion.current = r.request.lot.version;
+      setDraft(r.request.draft ?? draftWithChecklistUnits);
       setDirty(false);
-      setMessage("Đã lưu bản nháp.");
+      setMessage("Đã lưu nháp. Chưa ban hành kết quả.");
       await onReload();
+      issueForm.current?.scrollIntoView({behavior:"smooth",block:"start"});
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -145,7 +157,8 @@ export function QaInspectionEditor({
   }
   return (
     <section className="qa-editor">
-      <h3>{uiText("Mẫu và kết quả kiểm định")}</h3>
+      <h3>{uiText(request.stage==="FINISHED"?"Kết quả kiểm định thành phẩm":"Kết quả kiểm định đầu vào")}</h3>
+      {!dirty&&draft.samples.length>0&&<a className="farm-button secondary" href="#qa-issue-decision">{uiText("Đến bước ban hành kết quả")}</a>}
       <p>
         {checklist.standard} · v{checklist.version}{uiText(". Nguồn:")}{" "}
         {checklist.source || uiText("Đánh giá hồ sơ, chưa có ngưỡng xét nghiệm.")}
@@ -243,20 +256,11 @@ export function QaInspectionEditor({
                           }
                         />
                       </Field>
-                      <Field label={uiText(`Đơn vị đo ${index + 1} · ${item.code}`)}>
-                        <input
-                          value={r.unit}
-                          maxLength={100}
-                          onChange={(e) =>
-                            resultUpdate(
-                              index,
-                              r.item_id,
-                              "unit",
-                              e.target.value,
-                            )
-                          }
-                        />
-                      </Field>
+                      {item.definition.unit && (
+                        <Field label={uiText(`Đơn vị đo ${index + 1} · ${item.code}`)}>
+                          <input value={item.definition.unit} readOnly />
+                        </Field>
+                      )}
                       <Field label={uiText(`Đánh giá ${index + 1} · ${item.code}`)}>
                         <select
                           value={r.assessment}
@@ -368,7 +372,7 @@ export function QaInspectionEditor({
         </fieldset>
       </form>
       <QaEvidence lotId={request.lot.id} onFiles={setFiles} />
-      <form onSubmit={issue} className="qa-criterion">
+      <form ref={issueForm} id="qa-issue-decision" onSubmit={issue} className="qa-criterion">
         <h3>{uiText("Ban hành quyết định")}</h3>
         {request.retestHoldId && (
           <p className="farm-message">
@@ -381,8 +385,8 @@ export function QaInspectionEditor({
           >
             <option value="APPROVED">{uiText("Phê duyệt")}</option>
             <option value="REJECTED">{uiText("Từ chối / không đạt")}</option>
-            <option value="SUPPLEMENT">{uiText("Yêu cầu Packer bổ sung hồ sơ")}</option>
-            <option value="RETEST">{uiText("Yêu cầu lượt tái kiểm định mới")}</option>
+            {request.stage!=="INPUT"&&<><option value="SUPPLEMENT">{uiText("Yêu cầu Packer bổ sung hồ sơ")}</option>
+            <option value="RETEST">{uiText("Yêu cầu lượt tái kiểm định mới")}</option></>}
           </select>
         </Field>
         <Field label={uiText("Căn cứ ban hành quyết định *")}>
@@ -412,6 +416,7 @@ export function QaInspectionEditor({
             dirty ||
             (!!request.retestHoldId && decision === "APPROVED" && !releaseHold)
           }
+          data-tour="qa-issue"
         >
           {busy ? uiText("Đang xử lý…") : uiText("Ban hành kết quả")}
         </button>

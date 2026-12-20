@@ -8,6 +8,7 @@ from .api_common import require_roles, get_scoped_lot, as_iso, audit
 from .models import AIAlert, AIAnalysisRun, QRCode
 from .ai import assist, detect_risks, private_safe_context
 from .passport import build_passport
+from .record_labels import original_trace_code
 
 router = APIRouter()
 DB = Annotated[Session, Depends(get_db)]
@@ -16,6 +17,38 @@ DB = Annotated[Session, Depends(get_db)]
 class Question(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     locale: Literal["vi", "en"] = "vi"
+
+
+class WorkspaceQuestion(Question):
+    lot_id: str | None = Field(default=None, max_length=96)
+
+
+Staff = Annotated[object, Depends(require_roles("FARMER", "PACKER", "QA", "ADMIN"))]
+
+
+@router.get("/api/assistant/workspace")
+def workspace_reminders(db: DB, user: Staff):
+    from .workspace_assistant import feed
+    return feed(db, user)
+
+
+@router.post("/api/assistant/workspace")
+async def workspace_question(body: WorkspaceQuestion, db: DB, user: Staff):
+    from .workspace_assistant import feed, requested_items
+    from .http_security import consume_limit
+    consume_limit(user.user_id, "workspace_assistant", 12)
+    lot = get_scoped_lot(db, user, body.lot_id) if body.lot_id else None
+    data = feed(db, user)
+    items = [i for i in data["items"] if not lot or i["lotId"] == lot.lot_id or (i["seasonId"] and i["seasonId"] == lot.season_id)]
+    selected = requested_items(body.question, items)
+    if selected is not None:
+        return {"status": "RETRIEVED", "source": "DATABASE_RETRIEVAL", "answer": None, "items": selected, "references": [{"id": i["id"], "href": i["href"]} for i in selected], "checkedAt": data["checkedAt"]}
+    # External models see only codes/statuses/counts, never internal notes or task titles.
+    context = private_safe_context(db, lot) if lot else {"lots": data["lots"][:30], "seasons": data["seasons"][:30], "references": [{"id": user.organization_id, "type": "organization_scope"}]}
+    context["openItems"] = [{k: i[k] for k in ["id", "source", "code", "method"]} for i in items[:30]]
+    result = await assist(db, body.question, context, user.user_id)
+    # No fabricated response when a model is unavailable. The live reminder feed stays usable.
+    return {**result, "items": [], "checkedAt": data["checkedAt"]}
 
 
 class AlertReview(BaseModel):
@@ -112,7 +145,7 @@ async def staff_assistant(
 
 @router.post("/api/public/trace/{code}/assistant")
 async def consumer_assistant(code: str, body: Question, request: Request, db: DB):
-    qr = db.query(QRCode).filter(func.upper(QRCode.batch_code) == code.upper()).first()
+    qr = db.query(QRCode).filter(func.upper(QRCode.batch_code) == original_trace_code(code)).first()
     if not qr:
         raise HTTPException(404, "Mã truy xuất không tồn tại.")
     passport = build_passport(db, qr)

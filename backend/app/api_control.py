@@ -14,8 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, update, func
 from sqlalchemy.orm import Session
 from .database import Base, get_db, utcnow
-from .api_common import require_roles, uid, audit, add_event, as_iso, idempotent_result, save_idempotent, api_user
-from .models import (UserAccount, Organization, Role, AuthSession, HarvestLot, AuditLog,
+from .api_common import require_roles, uid, audit, add_event, as_iso, idempotent_result, save_idempotent, api_user, has_role
+from .models import (UserAccount, Organization, Role, AuthSession, HarvestLot, AuditLog, QAInspection, QAInspectionReport, PlantingArea, CropSeason,
     AIAlert, AIAnalysisRun, ChainOutbox, CropType, UnitOfMeasure, AgriculturalInput)
 from .canonical import normalize
 from .control_tower import projection, with_metrics, drill, table_rows, in_period
@@ -83,6 +83,9 @@ def user_scope(user_id: str, body: UserScopeBody, db: DB, user: Admin):
         raise HTTPException(409,"Phạm vi tài khoản đã thay đổi; hãy tải lại.")
     old = target.organization_id
     target.organization_id = org.organization_id
+    from .models import UserRoleAssignment
+    for grant in db.query(UserRoleAssignment).filter_by(user_id=user_id,status="ACTIVE"):
+        grant.status="REVOKED";grant.updated_at=utcnow()
     db.query(AuthSession).filter_by(user_id=user_id).delete(synchronize_session=False)
     audit(db,user,"USER_ORGANIZATION_CHANGED","USER_ACCOUNT",user_id,body.reason,
         old_value={"organizationId":old},new_value={"organizationId":org.organization_id})
@@ -247,7 +250,7 @@ def assign_alert(alert_id: str, body: AssignBody, db: DB, user: Admin):
     if not row or not assigned or assigned.status!="ACTIVE": raise HTTPException(422,"Cảnh báo hoặc tài khoản không hợp lệ.")
     lot=db.get(HarvestLot,db.get(AIAnalysisRun,row.run_id).lot_id)
     code=db.get(Role,assigned.role_id).role_code
-    if code!="ADMIN" and not (code=="QA" and assigned.organization_id==lot.qa_org_id): raise HTTPException(422,"Chỉ phân công Admin hoặc QA có quyền truy cập lô.")
+    if code!="ADMIN" and not (has_role(db,assigned,"QA") and assigned.organization_id==lot.qa_org_id): raise HTTPException(422,"Chỉ phân công Admin hoặc QA có quyền truy cập lô.")
     old=row.assigned_to
     row.assigned_to=assigned.user_id
     audit(db,user,"AI_ALERT_ASSIGNED","AI_ALERT",alert_id,body.reason,old_value={"assignee":old},new_value={"assignee":assigned.user_id})
@@ -267,8 +270,17 @@ def integrity(event_id: str, db: DB, _: Admin):
 def audit_records(db: DB, _: Admin, q: str="", role: str|None=None, start:date|None=None, end:date|None=None, offset:int=Query(0,ge=0),limit:int=Query(100,ge=1,le=500)):
     query=db.query(AuditLog)
     if role: query=query.filter(AuditLog.actor_role_snapshot==role)
-    rows=[r for r in query.order_by(AuditLog.created_at.desc()) if in_period(r.created_at,start,end) and q.casefold() in " ".join(str(v or "") for v in [r.actor_user_id,r.action_type,r.entity_type,r.record_id,r.reason]).casefold()]
-    return {"total":len(rows),"items":[{"id":r.audit_id,"actor":r.actor_user_id,"role":r.actor_role_snapshot,"action":r.action_type,"entity":r.entity_type,"recordId":r.record_id,"reason":r.reason,"outcome":r.outcome,"old":r.old_value_json,"new":r.new_value_json,"createdAt":as_iso(r.created_at)} for r in rows[offset:offset+limit]]}
+    names = dict(db.query(UserAccount.user_id, UserAccount.full_name).all())
+    lot_codes = dict(db.query(HarvestLot.lot_id, HarvestLot.lot_code).all())
+    record_names = {"USER_ACCOUNT": names, "HARVEST_LOT": lot_codes,
+                    "QA_INSPECTION": {key: lot_codes.get(lot) for key, lot in db.query(QAInspection.inspection_id, QAInspection.lot_id)},
+                    "QA_INSPECTION_REPORT": {key: lot_codes.get(lot) for key, lot in db.query(QAInspectionReport.report_id, QAInspectionReport.lot_id)},
+                    "PLANTING_AREA": dict(db.query(PlantingArea.area_id, PlantingArea.area_name).all()),
+                    "CROP_SEASON": dict(db.query(CropSeason.season_id, CropSeason.season_name).all())}
+    def record_name(row):
+        return record_names.get(row.entity_type, {}).get(row.record_id)
+    rows=[r for r in query.order_by(AuditLog.created_at.desc()) if in_period(r.created_at,start,end) and q.casefold() in " ".join(str(v or "") for v in [r.actor_user_id,names.get(r.actor_user_id),r.action_type,r.entity_type,r.record_id,record_name(r),r.reason]).casefold()]
+    return {"total":len(rows),"items":[{"id":r.audit_id,"actor":r.actor_user_id,"actorName":names.get(r.actor_user_id),"role":r.actor_role_snapshot,"action":r.action_type,"entity":r.entity_type,"recordId":r.record_id,"recordName":record_name(r),"reason":r.reason,"originalReason":r.reason,"outcome":r.outcome,"old":r.old_value_json,"new":r.new_value_json,"createdAt":as_iso(r.created_at)} for r in rows[offset:offset+limit]]}
 
 
 def csv_cell(value):

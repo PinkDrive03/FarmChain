@@ -121,8 +121,8 @@ erDiagram
     number record_version
   }
   crop_type ||--o{ planting_area : "crop_type_id"
-  organization ||--o{ planting_area : "organization_id"
   unit_of_measure ||--o{ planting_area : "area_uom_id"
+  organization ||--o{ planting_area : "organization_id"
   smart_contract_version {
     string contract_version_id PK
     string contract_id FK
@@ -356,8 +356,8 @@ erDiagram
     json payload_json
     string created_at
   }
-  user_account ||--o{ registry_event : "actor_id"
   planting_area ||--o{ registry_event : "area_id"
+  user_account ||--o{ registry_event : "actor_id"
   role_permission {
     string role_id PK
     string permission_id PK
@@ -386,6 +386,19 @@ erDiagram
     string created_at
   }
   user_account ||--o{ user_mfa_factor : "user_id"
+  user_role_assignment {
+    string user_id PK
+    string role_id PK
+    string organization_id PK
+    string status
+    string granted_by FK
+    string created_at
+    string updated_at
+  }
+  user_account |o--o{ user_role_assignment : "granted_by"
+  organization ||--o{ user_role_assignment : "organization_id"
+  user_account ||--o{ user_role_assignment : "user_id"
+  role ||--o{ user_role_assignment : "role_id"
   besu_node_health {
     string health_id PK
     string node_id FK
@@ -408,10 +421,10 @@ erDiagram
     string created_at
     string updated_at
   }
+  crop_season |o--o{ cultivation_log : "season_id"
+  planting_area ||--o{ cultivation_log : "area_id"
   user_account ||--o{ cultivation_log : "created_by_user_id"
   cultivation_log |o--o{ cultivation_log : "copied_from_log_id"
-  planting_area ||--o{ cultivation_log : "area_id"
-  crop_season |o--o{ cultivation_log : "season_id"
   harvest_lot {
     string lot_id PK
     string lot_code
@@ -436,12 +449,12 @@ erDiagram
     number available_kg
     string kind
   }
+  organization |o--o{ harvest_lot : "custodian_org_id"
   crop_season ||--o{ harvest_lot : "season_id"
   planting_area ||--o{ harvest_lot : "area_id"
   packaging_specification |o--o{ harvest_lot : "packaging_spec_id"
-  organization |o--o{ harvest_lot : "qa_org_id"
   unit_of_measure |o--o{ harvest_lot : "uom_id"
-  organization |o--o{ harvest_lot : "custodian_org_id"
+  organization |o--o{ harvest_lot : "qa_org_id"
   user_account ||--o{ harvest_lot : "created_by_user_id"
   planting_incident_attachment {
     string incident_id PK
@@ -481,8 +494,8 @@ erDiagram
     string child_id FK
     number quantity_kg
   }
-  harvest_lot ||--o{ batch_edge : "parent_id"
   harvest_lot ||--o{ batch_edge : "child_id"
+  harvest_lot ||--o{ batch_edge : "parent_id"
   lot_transformation ||--o{ batch_edge : "transformation_id"
   control_case {
     string case_id PK
@@ -500,9 +513,9 @@ erDiagram
     string updated_at
   }
   organization ||--o{ control_case : "owner_org_id"
-  user_account |o--o{ control_case : "assignee_id"
-  harvest_lot ||--o{ control_case : "lot_id"
   user_account ||--o{ control_case : "created_by"
+  harvest_lot ||--o{ control_case : "lot_id"
+  user_account |o--o{ control_case : "assignee_id"
   cultivation_activity {
     string activity_id PK
     string log_id FK
@@ -543,8 +556,8 @@ erDiagram
     string created_at
     string updated_at
   }
-  user_account ||--o{ farming_task : "created_by_user_id"
   cultivation_log |o--o{ farming_task : "completed_log_id"
+  user_account ||--o{ farming_task : "created_by_user_id"
   crop_season ||--o{ farming_task : "season_id"
   harvest_schedule {
     string schedule_id PK
@@ -600,9 +613,9 @@ erDiagram
     number quantity_kg
   }
   organization ||--o{ lot_handover : "to_org_id"
+  harvest_lot |o--o{ lot_handover : "source_lot_id"
   organization ||--o{ lot_handover : "from_org_id"
   harvest_lot ||--o{ lot_handover : "lot_id"
-  harvest_lot |o--o{ lot_handover : "source_lot_id"
   user_account ||--o{ lot_handover : "handed_by_user_id"
   lot_processing_step {
     string step_id PK
@@ -655,8 +668,8 @@ erDiagram
     string action
     string created_at
   }
-  user_account ||--o{ product_recall : "actor_id"
   harvest_lot ||--o{ product_recall : "root_lot_id"
+  user_account ||--o{ product_recall : "actor_id"
   stock_dispatch {
     string dispatched_at
     string note
@@ -668,8 +681,8 @@ erDiagram
     number quantity_kg
     string created_at
   }
-  user_account ||--o{ stock_dispatch : "actor_id"
   harvest_lot ||--o{ stock_dispatch : "lot_id"
+  user_account ||--o{ stock_dispatch : "actor_id"
   organization ||--o{ stock_dispatch : "recipient_org_id"
   supplement_request {
     string request_id PK
@@ -771,8 +784,8 @@ erDiagram
     string uom_id FK
     number quantity
   }
-  unit_of_measure |o--o{ cultivation_activity_input : "uom_id"
   agricultural_input ||--o{ cultivation_activity_input : "input_id"
+  unit_of_measure |o--o{ cultivation_activity_input : "uom_id"
   cultivation_activity ||--o{ cultivation_activity_input : "activity_id"
   log_correction_request {
     string request_id PK
@@ -932,6 +945,7 @@ erDiagram
   }
   trace_dossier_version ||--o{ dossier_translation : "dossier_version_id"
   qa_inspection {
+    string stage
     string inspection_id PK
     string lot_id FK
     string dossier_version_id FK
@@ -991,6 +1005,7 @@ erDiagram
   qa_checklist_item ||--o{ qa_check_result : "item_id"
   qa_review ||--o{ qa_check_result : "review_id"
   qa_inspection_report {
+    string stage
     string report_id PK
     string lot_id FK
     string inspection_id FK
@@ -1003,12 +1018,12 @@ erDiagram
     string issued_by FK
     string issued_at
   }
-  qa_review |o--o{ qa_inspection_report : "review_id"
   user_account ||--o{ qa_inspection_report : "issued_by"
-  harvest_lot ||--o{ qa_inspection_report : "lot_id"
   organization ||--o{ qa_inspection_report : "qa_org_id"
   qa_inspection |o--o{ qa_inspection_report : "inspection_id"
   qa_inspection_report |o--o{ qa_inspection_report : "corrects_report_id"
+  harvest_lot ||--o{ qa_inspection_report : "lot_id"
+  qa_review |o--o{ qa_inspection_report : "review_id"
   qa_rejection {
     string rejection_id PK
     string review_id FK
@@ -1043,9 +1058,9 @@ erDiagram
     string submitted_at
     string reviewed_at
   }
-  user_account |o--o{ qa_remediation : "reviewed_by_user_id"
   user_account |o--o{ qa_remediation : "performed_by_user_id"
   qa_rejection ||--o{ qa_remediation : "rejection_id"
+  user_account |o--o{ qa_remediation : "reviewed_by_user_id"
   qr_code {
     string qr_id PK
     string lot_id FK
@@ -1057,7 +1072,7 @@ erDiagram
     string status
     string issued_at
   }
-  gs1_product ||--o{ qr_code : "product_id"
+  gs1_product |o--o{ qr_code : "product_id"
   harvest_lot ||--o| qr_code : "lot_id"
   gs1_config ||--o{ qr_code : "config_id"
   blockchain_evidence ||--o{ qr_code : "evidence_id"
@@ -1127,8 +1142,8 @@ erDiagram
     string reason
     string created_at
   }
-  consumer_feedback ||--o{ feedback_status_change : "feedback_id"
   user_account ||--o{ feedback_status_change : "actor_id"
+  consumer_feedback ||--o{ feedback_status_change : "feedback_id"
   notification {
     string notification_id PK
     string recipient_user_id FK

@@ -19,7 +19,8 @@ from .models import (
     FileAsset,
 )
 from .farming import today
-from .packer import origin_lots
+from .packer import origin_lots, is_finished
+from .facility import raw_case_valid
 
 QUEUE_STATES = {"QA_PENDING", "QA_REVIEWING", "QA_RETEST_PENDING"}
 
@@ -92,6 +93,7 @@ def get_case(db, user, case_id, *, edit=False):
             )
         if (
             lot.status not in QUEUE_STATES
+            and not raw_case_valid(case, lot)
             and not (case.hold_recall_id and lot.status == "QUARANTINED")
         ) or latest_version(db, lot)[1].dossier_version_id != case.dossier_version_id:
             raise HTTPException(
@@ -227,6 +229,13 @@ def validate_observations(db, case, lot, draft, *, decision=None):
                 422, "Chỉ tiêu trùng hoặc không thuộc checklist đã chọn."
             )
         for r in sample.results:
+            item = items[r.item_id]
+            unit = (item["definition"].get("unit") or "").strip()
+            if unit and r.unit and r.unit != unit:
+                raise HTTPException(
+                    422, f"Chỉ tiêu {item['code']} · {item['text']} dùng đơn vị {unit} theo checklist."
+                )
+            r.unit = unit
             evidence.update(r.evidence_ids)
     allowed = {
         r.file_id
@@ -280,10 +289,6 @@ def validate_observations(db, case, lot, draft, *, decision=None):
                         422,
                         "Ngưỡng phải khớp checklist được chốt; không sửa ngưỡng trong kết quả.",
                     )
-                if definition.get("unit") and r.unit != definition["unit"]:
-                    raise HTTPException(
-                        422, "Đơn vị đo phải khớp tiêu chuẩn được chốt."
-                    )
                 if definition.get("kind") == "MEASUREMENT" and not (
                     r.threshold
                     and r.unit
@@ -312,6 +317,7 @@ def make_report(
     case=None,
     review_id=None,
     corrects=None,
+    stage=None,
 ):
     row = QAInspectionReport(
         report_id=uid("qa-report"),
@@ -325,6 +331,7 @@ def make_report(
         snapshot_json=snapshot,
         issued_by=user.user_id,
         issued_at=utcnow(),
+        stage=stage or (case.stage if case else "FINISHED" if is_finished(db,lot) else "INPUT"),
     )
     db.add(row)
     db.flush()
@@ -337,6 +344,7 @@ def report_json(db, report):
     actor = db.get(UserAccount, report.issued_by)
     return {
         "id": report.report_id,
+        "stage": report.stage,
         "lotId": report.lot_id,
         "inspectionId": report.inspection_id,
         "decision": report.decision,

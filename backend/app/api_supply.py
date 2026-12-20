@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .qr_links import published_qr_url
 
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -45,6 +46,7 @@ from .models import (
     TraceDossier,
     TraceDossierVersion,
     QAReview,
+    QAInspection,
 )
 from .workflow import transition, stock, descendants
 from .api_business import VersionBody, issue_local_qr
@@ -56,6 +58,7 @@ from .packer import (
     copy_evidence,
 )
 from .farming import VN, instant
+from .facility import packing_release_reports, can_release_packed_lot
 from datetime import datetime, timezone
 
 router = APIRouter()
@@ -67,10 +70,49 @@ Key = Annotated[str | None, Header(alias="Idempotency-Key")]
 Kg = Annotated[Decimal, Field(gt=0, le=1_000_000, max_digits=10, decimal_places=3)]
 
 
+def release_packed_lot(db, lot, user):
+    """Publish from received-material QA, without recording a second inspection."""
+    if not can_release_packed_lot(db, lot):
+        raise HTTPException(409, "Lô chưa đủ điều kiện kế thừa kiểm định đầu vào.")
+    report_ids = packing_release_reports(db, lot)
+    dossier = db.query(TraceDossier).filter_by(lot_id=lot.lot_id).one()
+    version = db.query(TraceDossierVersion).filter_by(dossier_id=dossier.dossier_id).order_by(TraceDossierVersion.version_no.desc()).first()
+    reason = "Phát hành thành phẩm sau đóng gói, kế thừa kết quả kiểm định đầu vào đã đạt."
+    version = TraceDossierVersion(dossier_version_id=uid("dossier-version"), dossier_id=dossier.dossier_id,
+        edited_by_user_id=user.user_id, version_no=version.version_no + 1,
+        content_json={**version.content_json, "releaseBasis": "INPUT_QA", "inputReportIds": report_ids},
+        change_reason=reason, created_at=utcnow())
+    db.add(version)
+    db.flush()
+    # The evidence schema references a dossier review. Record the release basis
+    # explicitly, rather than creating a finished-product inspection or test result.
+    review = QAReview(review_id=uid("review"), dossier_version_id=version.dossier_version_id,
+        reviewed_by_user_id=user.user_id, decision="INPUT_APPROVAL_INHERITED", reason=reason,
+        reviewed_at=utcnow())
+    db.add(review)
+    for case in db.query(QAInspection).filter_by(lot_id=lot.lot_id, stage="FINISHED").filter(QAInspection.status.in_(["QUEUED", "DRAFT"])):
+        case.status = "CANCELLED"
+        case.record_version += 1
+        case.updated_at = utcnow()
+    old = lot.status
+    transition(lot, "APPROVED")
+    dossier.status = "APPROVED"
+    db.flush()
+    qr = issue_local_qr(db, lot, review)
+    facts = {"inputReportIds": report_ids, "releaseReviewId": review.review_id}
+    add_history(db, lot, user, old, lot.status, reason)
+    add_event(db, lot, user, "PACKING_RELEASED", "", reason, facts=facts)
+    audit(db, user, "PACKING_RELEASED", "HARVEST_LOT", lot.lot_id, reason, new_value=facts)
+    add_event(db, lot, user, "QR_ISSUED", "", "Phát hành QR sau đóng gói", facts=facts)
+    audit(db, user, "QR_ISSUED", "HARVEST_LOT", lot.lot_id, "Phát hành QR sau đóng gói")
+    return qr
+
+
 class InputLot(BaseModel):
     lot_id: str
     quantity_kg: Kg
     expected_version: int = Field(ge=1)
+    grade: str | None = Field(default=None, min_length=1, max_length=100)
 
 
 class OutputLot(BaseModel):
@@ -87,6 +129,7 @@ class TransformBody(BaseModel):
     )
     note: str = Field(min_length=5, max_length=1000)
     output_kind: Literal["RAW", "FINISHED"] = "RAW"
+    require_finished_inspection: bool = False
     byproduct_kg: Decimal = Field(
         default=Decimal(0), ge=0, max_digits=10, decimal_places=3
     )
@@ -198,15 +241,27 @@ def transform(body: TransformBody, db: DB, user: Packer, idempotency_key: Key = 
                 409, "Chỉ tách/gộp nguyên liệu đã tiếp nhận thuộc đơn vị hiện tại."
             )
         assert_not_blocked(db, lot)
+        from .facility import assert_input_approved
+        assert_input_approved(db, lot)
         if item.quantity_kg > stock(db, lot):
             raise HTTPException(422, "Khối lượng sử dụng vượt tồn kho.")
         parents[item.lot_id] = lot
         crop_ids.add(db.get(PlantingArea, lot.area_id).crop_type_id)
     if len(crop_ids) != 1:
         raise HTTPException(422, "Không được gộp các loại cây trồng khác nhau.")
-    grades = {p.quality_grade for p in parents.values() if p.quality_grade}
+    # Classification belongs to this transformation, under the same source locks.
+    # Compute proposed grades first; persist them only with the whole transaction.
+    effective_grades = {}
+    for item in body.inputs:
+        if item.grade is not None and not item.grade.strip():
+            raise HTTPException(422, "Phân hạng nguyên liệu không được để trống.")
+        effective_grades[item.lot_id] = (
+            item.grade.strip() if item.grade is not None
+            else parents[item.lot_id].quality_grade
+        )
+    grades = {g for g in effective_grades.values() if g}
     if body.output_kind == "FINISHED" and any(
-        not p.quality_grade for p in parents.values()
+        not g for g in effective_grades.values()
     ):
         raise HTTPException(
             422, "Cần phân loại tất cả lô nguyên liệu trước khi đóng gói thành phẩm."
@@ -248,6 +303,15 @@ def transform(body: TransformBody, db: DB, user: Packer, idempotency_key: Key = 
             raise HTTPException(
                 422, "Quy cách đóng gói chỉ dùng cho đầu ra thành phẩm."
             )
+    for item in body.inputs:
+        parent = parents[item.lot_id]
+        grade = effective_grades[item.lot_id]
+        if grade != parent.quality_grade:
+            before = parent.quality_grade
+            parent.quality_grade = grade
+            add_event(db, parent, user, "CLASSIFIED", parent.storage_location or "", body.note)
+            audit(db, user, "CLASSIFIED", "HARVEST_LOT", parent.lot_id, body.note,
+                  old_value={"grade": before}, new_value={"grade": grade})
     now, transformation_id = utcnow(), uid("transform")
     kind = (
         "PACKAGING"
@@ -349,6 +413,7 @@ def transform(body: TransformBody, db: DB, user: Packer, idempotency_key: Key = 
                     version_no=1,
                     content_json={
                         "packaging": child.packaging_json,
+                        "requiresFinishedInspection": body.require_finished_inspection,
                         "transformationId": transformation_id,
                         "inputs": [
                             {"lotId": i.lot_id, "kg": str(i.quantity_kg)}
@@ -429,6 +494,10 @@ def transform(body: TransformBody, db: DB, user: Packer, idempotency_key: Key = 
             },
         )
     audit(db, user, kind, "LOT_TRANSFORMATION", transformation_id, body.note)
+    if body.output_kind == "FINISHED" and not body.require_finished_inspection:
+        db.flush()
+        for child in children:
+            release_packed_lot(db, child, user)
     result = {
         "id": transformation_id,
         "lots": [serialize_lot(db, c) for c in children],
@@ -442,7 +511,7 @@ def transform(body: TransformBody, db: DB, user: Packer, idempotency_key: Key = 
 
 @router.get("/api/lots/{lot_id}/genealogy")
 def genealogy(lot_id: str, db: DB, user: Staff):
-    get_scoped_lot(db, user, lot_id)
+    get_scoped_lot(db, user, lot_id, lock=False)
     ids = descendants(db, lot_id) | descendants(db, lot_id, backwards=True)
     # Related records reveal only business provenance, never account/contact data.
     nodes = db.query(HarvestLot).filter(HarvestLot.lot_id.in_(ids)).all()
@@ -486,7 +555,7 @@ def recall(
         .all()
     )
     if role_code(db, user) != "ADMIN" and any(
-        l.qa_org_id != user.organization_id for l in lots
+        l.qa_org_id != user.organization_id and l.custodian_org_id != user.organization_id for l in lots
     ):
         raise HTTPException(
             403,
@@ -549,7 +618,7 @@ def dispatch(
     assert_version(lot, body.expected_version)
     if lot.status != "APPROVED" or lot.custodian_org_id != user.organization_id:
         raise HTTPException(
-            409, "Chỉ xuất kho lô được QA phê duyệt thuộc đơn vị hiện tại."
+            409, "Chỉ xuất kho lô đủ điều kiện chất lượng thuộc đơn vị hiện tại."
         )
     commercial_check(db, lot)
     recipient = db.get(Organization, body.recipient_org_id)
@@ -618,6 +687,9 @@ def issue_qr(lot_id: str, body: VersionBody, db: DB, user: Packer):
     assert_version(lot, body.expected_version)
     if lot.custodian_org_id != user.organization_id:
         raise HTTPException(403, "Chỉ cơ sở đang giữ lô được phát hành QR.")
+    if lot.status in {"PACKAGED", "QA_PENDING", "QA_REVIEWING"}:
+        release_packed_lot(db, lot, user)
+        db.flush()
     commercial_check(db, lot, require_qr=False)
     if lot.status != "APPROVED":
         raise HTTPException(409, "Lô chưa được QA phê duyệt.")
@@ -632,9 +704,8 @@ def issue_qr(lot_id: str, body: VersionBody, db: DB, user: Packer):
         )
         review = (
             db.query(QAReview)
-            .filter_by(
-                dossier_version_id=version.dossier_version_id, decision="APPROVED"
-            )
+            .filter(QAReview.dossier_version_id == version.dossier_version_id,
+                QAReview.decision.in_(["APPROVED", "INPUT_APPROVAL_INHERITED"]))
             .first()
         )
         if not review:
@@ -644,7 +715,7 @@ def issue_qr(lot_id: str, body: VersionBody, db: DB, user: Packer):
     db.commit()
     return {
         "code": qr.batch_code,
-        "url": qr.canonical_uri,
+        "url": published_qr_url(qr.canonical_uri, qr.batch_code),
         "imageUrl": f"/api/public/trace/{qr.batch_code}/qr.svg",
     }
 

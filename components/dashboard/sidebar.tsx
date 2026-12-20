@@ -5,13 +5,9 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { LayoutGroup, motion } from "motion/react";
 import {
-  Languages,
   LogOut,
-  Moon,
   PanelLeftClose,
   QrCode,
-  Settings2,
-  Sun,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -44,7 +40,7 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
   const closeButton = useRef<HTMLButtonElement>(null);
   const closeHandler = useRef(onClose);
   closeHandler.current = onClose;
-  const { locale, appearance, setLocale, setAppearance } = useDashboardPreferences();
+  const { locale } = useDashboardPreferences();
   const initials = user.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toLocaleUpperCase("vi");
 
   useEffect(() => {
@@ -126,6 +122,7 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
                   aria-label={uiText(label)}
                   title={!expanded ? label : undefined}
                   className={`workspace-sidebar-link group isolate flex min-h-[52px] items-center gap-3 rounded-xl px-3 text-sm ${active ? "font-extrabold text-white" : "font-semibold text-emerald-50/80 hover:bg-white/[.08] hover:text-white"}`}
+                  data-tour={`nav-${item.page}`}
                 >
                   {active && <motion.span aria-hidden="true" layoutId={reduced ? undefined : "workspace-active"} transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 340, damping: 30 }} className="pointer-events-none absolute inset-0 -z-10 rounded-xl border border-white/15 bg-white/[.13]" />}
                   <FarmIcon name={pageIcon(item.page)} size={30}/>
@@ -138,19 +135,6 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
         </nav>
 
         <div className="border-t border-white/10 px-2.5 py-3">
-          <div className="sidebar-wide-only mb-2 rounded-2xl border border-white/10 bg-black/10 p-3">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-[.14em] text-emerald-100/75"><Settings2 size={15} /> {dashboardText(locale, "preferences")}</div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setLocale(locale === "vi" ? "en" : "vi")} className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[.07] px-2 text-xs font-extrabold hover:bg-white/[.12]"><Languages size={15} /> {locale === "vi" ? "VI" : "EN"}</button>
-              {user.role !== "FARMER" && <button type="button" onClick={() => setAppearance(appearance === "light" ? "dark" : "light")} aria-label={dashboardText(locale, "appearance")} className="flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[.07] px-2 text-xs font-extrabold hover:bg-white/[.12]">{appearance === "light" ? <Sun size={15} /> : <Moon size={15} />} {dashboardText(locale, appearance)}</button>}
-            </div>
-          </div>
-
-          <div className="sidebar-compact-only mb-2 space-y-1">
-            <CompactButton icon={Languages} label={dashboardText(locale, "language")} onClick={() => setLocale(locale === "vi" ? "en" : "vi")} badge={locale.toLocaleUpperCase()} />
-            <CompactButton icon={appearance === "light" ? Sun : Moon} label={dashboardText(locale, "appearance")} onClick={() => setAppearance(appearance === "light" ? "dark" : "light")} />
-          </div>
-
           <SidebarAction href="/trace" icon={QrCode} label={dashboardText(locale, "publicTrace")} />
           <button type="button" onClick={onLogout} aria-label={dashboardText(locale, "signOut")} title={!expanded ? dashboardText(locale, "signOut") : undefined} className="workspace-sidebar-link group relative flex min-h-[50px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-emerald-50/80 hover:bg-red-400/10 hover:text-white">
             <LogOut size={20} className="shrink-0" /><span className="sidebar-label truncate">{dashboardText(locale, "signOut")}</span><span className="sidebar-tooltip" role="tooltip">{dashboardText(locale, "signOut")}</span>
@@ -166,12 +150,7 @@ export function Sidebar({ mobileOpen, expanded, user, page, onClose, onToggle, o
   );
 }
 
-function CompactButton({ icon: Icon, label, onClick, badge }: { icon: LucideIcon; label: string; onClick: () => void; badge?: string }) {
-  const uiText = useT();
-  return <button type="button" onClick={onClick} aria-label={uiText(label)} title={uiText(label)} className="workspace-sidebar-link group relative grid min-h-[48px] w-full place-items-center rounded-xl text-emerald-50/80 hover:bg-white/[.08] hover:text-white"><Icon size={20} />{badge && <span className="absolute right-1.5 top-1 rounded bg-lime-300 px-1 text-[8px] font-black text-emerald-950">{badge}</span>}<span className="sidebar-tooltip" role="tooltip">{uiText(label)}</span></button>;
-}
-
 function SidebarAction({ href, icon: Icon, label }: { href: string; icon: LucideIcon; label: string }) {
   const uiText = useT();
-  return <Link href={href} aria-label={uiText(label)} className="workspace-sidebar-link group relative flex min-h-[50px] items-center gap-3 rounded-xl px-3 text-sm font-semibold text-emerald-50/80 hover:bg-white/[.08] hover:text-white"><Icon size={20} className="shrink-0" /><span className="sidebar-label truncate">{uiText(label)}</span><span className="sidebar-tooltip" role="tooltip">{uiText(label)}</span></Link>;
+  return <Link href={href} data-tour={href==="/trace"?"public-trace":undefined} aria-label={uiText(label)} className="workspace-sidebar-link group relative flex min-h-[50px] items-center gap-3 rounded-xl px-3 text-sm font-semibold text-emerald-50/80 hover:bg-white/[.08] hover:text-white"><Icon size={20} className="shrink-0" /><span className="sidebar-label truncate">{uiText(label)}</span><span className="sidebar-tooltip" role="tooltip">{uiText(label)}</span></Link>;
 }

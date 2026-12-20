@@ -43,7 +43,7 @@ export function PackerForm({
   lot?: PackerLot;
   data: PackerData;
   onClose: () => void;
-  onSaved: (s: string) => Promise<void>;
+  onSaved: (s: string, created?: string[]) => Promise<void>;
 }) {
   const uiText = useT();
   const { data: dashboard } = useDashboard();
@@ -56,13 +56,14 @@ export function PackerForm({
       l.inCustody &&
       l.inventoryType === "RAW" &&
       l.status === "RECEIVED" &&
+      l.inputQuality?.status === "APPROVED" &&
       l.availableKg > 0,
   );
   const [inputs, setInputs] = useState<
-    { id: string; kg: string; version: number }[]
+    { id: string; kg: string; version: number; grade: string }[]
   >(
     lot && raw.some((l) => l.id === lot.id)
-      ? [{ id: lot.id, kg: String(lot.availableKg), version: lot.version }]
+      ? [{ id: lot.id, kg: String(lot.availableKg), version: lot.version, grade: lot.grade ?? "" }]
       : [],
   );
   const [outputs, setOutputs] = useState<Output[]>([
@@ -109,7 +110,7 @@ export function PackerForm({
       checked
         ? [
             ...current,
-            { id: l.id, kg: String(l.availableKg), version: l.version },
+            { id: l.id, kg: String(l.availableKg), version: l.version, grade: l.grade ?? "" },
           ]
         : current.filter((i) => i.id !== l.id),
     );
@@ -137,6 +138,7 @@ export function PackerForm({
             lot_id: i.id,
             quantity_kg: Number(i.kg),
             expected_version: i.version,
+            ...(i.grade.trim() ? { grade: i.grade.trim() } : {}),
           })),
           outputs: outputs.map((o, index) => ({
             code: o.code,
@@ -166,7 +168,7 @@ export function PackerForm({
           note: text("reason"),
         };
         success = finished
-          ? "Đã trừ nguyên liệu và tạo thành phẩm. Mở Kiểm định chất lượng để gửi QA."
+          ? "Đã đóng gói, tạo mã QR và cập nhật kho. Có thể xuất kho ngay."
           : "Đã tạo các lô nguyên liệu, bảo toàn phả hệ và cập nhật phần tồn còn lại.";
       } else {
         if (!lot) throw new Error("Cần chọn lô thuộc cơ sở.");
@@ -233,12 +235,12 @@ export function PackerForm({
             "Đã ghi phiếu xuất và cập nhật tồn kho. Thời điểm xuất ghi nhận từ máy chủ.";
         }
       }
-      await api(path, {
+      const result = await api<{ lots?: { id: string }[] }>(path, {
         method,
         headers: { "Idempotency-Key": key.current },
         body: JSON.stringify(body),
       });
-      await onSaved(success);
+      await onSaved(success, transform && finished ? result.lots?.map(o => o.id) : undefined);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -273,7 +275,7 @@ export function PackerForm({
             {uiText(error)}
           </p>
         )}
-        <form onSubmit={submit} className="farm-form">
+        <form onSubmit={submit} className="farm-form" data-tour={`packer-${action}-form`}>
           
           {transform ? (
             <>
@@ -300,6 +302,7 @@ export function PackerForm({
                             {number(l.availableKg, uiText.locale)} {uiText(" kg khả dụng ")}</small>
                         </span>
                       </label>
+                      {selected && <Field label={uiText(`Phân hạng nguyên liệu ${l.code}`)}><input required={finished} maxLength={100} value={selected.grade} onChange={e => setInputs(current => current.map(i => i.id === l.id ? {...i, grade: e.target.value} : i))}/></Field>}
                       {selected && (
                         <Field label={uiText(`Lượng dùng ${l.code} (kg) *`)}>
                           <input
@@ -581,6 +584,7 @@ export function PackerForm({
                             max={lot.quantityKg}
                             step="0.001"
                             value={received}
+                            data-tour="packer-received-weight"
                             onChange={(e) => setReceived(e.target.value)}
                           />
                         </Field>
@@ -675,7 +679,7 @@ export function PackerForm({
                             ? uiText("Hồ sơ không đạt được giữ nguyên. Gửi lại tạo phiên bản mới, chờ QA tái kiểm định.")
                             : uiText("Hồ sơ mới bao gồm các nguồn, nhật ký, phiếu nhập, phân loại và đóng gói.")}
                       </p>
-                      <Field label={uiText("Đơn vị QA *")}>
+                      {data.qaOrganizations.length===1?<input type="hidden" name="qa_org_id" value={data.qaOrganizations[0].id}/>:<Field label={uiText("Đơn vị QA *")}>
                         <select
                           name="qa_org_id"
                           required
@@ -691,7 +695,7 @@ export function PackerForm({
                             </option>
                           ))}
                         </select>
-                      </Field>
+                      </Field>}
                     </>
                   )}
                   {action === "dispatch" && (
@@ -747,6 +751,7 @@ export function PackerForm({
           >
             <textarea
               name="reason"
+              defaultValue={action==="submit"&&lot?.status==="PACKAGED"?"Đề nghị kiểm định thành phẩm":undefined}
               rows={3}
               maxLength={2000}
               minLength={action === "adjust" ? 10 : 5}
@@ -756,6 +761,7 @@ export function PackerForm({
           <div className="farmer-actions">
             <button
               type="submit"
+              data-tour="packer-confirm"
               className="farm-button"
               disabled={
                 busy ||

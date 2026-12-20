@@ -2,7 +2,7 @@
 import { useT } from "@/components/language-provider";
 
 import Link from "next/link";
-import { FarmIcon } from "@/components/design/farm-icon";
+import { auditAction, auditEntity, auditReason } from "@/lib/audit-labels";
 import {translateUi,type UiLocale} from "@/lib/i18n";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,15 +20,18 @@ import type { DashboardPage } from "@/lib/rbac";
 import { useDashboard } from "./dashboard-context";
 import { GrowingAreaPanel } from "./growing-area-panel";
 import { FarmerForm } from "./farmer-form";
-import { FarmingCalendar, TaskList } from "./farmer-calendar";
-import { Field, Empty, Badge, Insights, PagedTable } from "./farmer-ui";
+import { FarmingCalendar } from "./farmer-calendar";
+import { Field, Empty, Badge, PagedTable } from "./farmer-ui";
+import { FarmerAppHome } from "./farmer-app-home";
+import { SeasonCards, HarvestCards } from "./farmer-app-lists";
+import { ChevronDown, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { EvidenceUpload, LotEvidence } from "./farmer-evidence";
 
 const titles: Record<string, string> = {
   "tong-quan": "Tổng quan nông hộ",
   "vung-trong": "Vùng trồng",
-  "mua-vu": "Mùa vụ & canh tác",
-  "lo-nong-san": "Lô thu hoạch",
+  "mua-vu": "Mùa vụ",
+  "lo-nong-san": "Thu hoạch",
   "ban-giao": "Bàn giao",
   "canh-bao-ai": "Cảnh báo AI",
   "nhat-ky": "Lịch sử hoạt động",
@@ -50,6 +53,13 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const requestVersion = useRef(0);
+  const filtersRef = useRef<HTMLDetailsElement>(null);
+  function closeFilters() {
+    if (filtersRef.current) {
+      filtersRef.current.open = false;
+      filtersRef.current.querySelector("summary")?.focus();
+    }
+  }
   const accountId = dashboard.user.id;
   const load = useCallback(async (signal?: AbortSignal) => {
     const version = ++requestVersion.current;
@@ -111,11 +121,12 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
     for (const key of ["action", "type", "task", "day"]) p.delete(key);
     router.replace(`${pathname}?${p}`, { scroll: false });
   }
-  async function saved(text: string) {
+  async function saved(text: string,lotId?:string) {
     setNotice(text);
-    closeForm();
+    if(!lotId)closeForm();
     await load();
     onRefresh();
+    if(lotId)router.replace(`/dashboard/lo-nong-san?lot=${encodeURIComponent(lotId)}`,{scroll:false});
   }
   const normalized = query.trim().toLocaleLowerCase("vi");
   const match = (...values: (string | null)[]) =>
@@ -138,13 +149,13 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
     ) ?? [];
   const mainLink =
     page === "lo-nong-san" || page === "ban-giao"
-      ? "/dashboard/mua-vu"
+      ? "/dashboard/lo-nong-san?action=harvest"
       : page === "mua-vu"
         ? `/dashboard/mua-vu?${new URLSearchParams({ action: "create", ...(areaFilter ? { area: areaFilter } : {}) })}`
         : "/dashboard/vung-trong";
   return (
-    <div className="farmer-workspace" data-page={page}>
-      <header className="farmer-heading">
+    <div className="farmer-workspace" data-page={page} data-tour="workspace">
+      {page !== "tong-quan" && <header className="farmer-heading">
         <div>
           <nav aria-label={uiText("Đường dẫn")}>
             <Link href="/dashboard/tong-quan">{uiText("Nông hộ")}</Link> / {uiText(titles[page])}
@@ -154,25 +165,26 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
         </div>
         <div className="farmer-actions">
           <button
-            className="farm-button secondary"
+            className="farm-button secondary app-refresh-button"
+            aria-label={uiText("Làm mới")}
             onClick={() => void load()}
             disabled={loading}
           >
-            {loading ? uiText("Đang tải…") : uiText("Làm mới")}
+            <RefreshCw size={18}/><span className="sr-only">{loading ? uiText("Đang tải…") : uiText("Làm mới")}</span>
           </button>
-          {page !== "vung-trong" && (
+          {page !== "vung-trong" && page !== "nhat-ky" && !season && !selectedLot && (
             <Link className="farm-button" href={mainLink}>
               {page === "mua-vu"
                 ? uiText("Tạo mùa vụ")
                 : page === "lo-nong-san"
-                  ? uiText("Thu hoạch từ mùa vụ")
+                  ? uiText("Ghi nhận thu hoạch")
                   : page === "ban-giao"
                     ? uiText("Chọn mùa vụ / lô")
                     : uiText("Quản lý vùng trồng")}
             </Link>
           )}
         </div>
-      </header>
+      </header>}
       {error && (
         <p role="alert" className="farm-message error">
           {uiText(error)}
@@ -191,99 +203,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
         </section>
       ) : (
         <>
-          {page === "tong-quan" && (
-            <>
-              <section className="farmer-welcome"><div><p>{uiText("NÔNG HỘ CỦA BẠN")}</p><h2>{uiText("Chăm mùa vụ,")}<br/>{uiText("vững vụ thu.")}</h2><span>{dashboard.user.organization}</span></div><img src="/images/farmchain/orchard.webp" alt=""/></section>
-              <nav className="farmer-shortcuts" aria-label={uiText("Thao tác nhanh")}><Link href="/dashboard/mua-vu"><FarmIcon name="records" size={38}/><span>{uiText("Ghi canh tác")}</span></Link><Link href="/dashboard/vung-trong"><FarmIcon name="grow" size={38}/><span>{uiText("Vùng trồng")}</span></Link><Link href="/dashboard/ban-giao"><FarmIcon name="logistics" size={38}/><span>{uiText("Bàn giao")}</span></Link></nav>
-              <dl className="farm-metrics">
-                {[
-                  [uiText("Vùng trồng"), data.areas.length],
-                  [
-                    uiText("Mùa vụ hoạt động"),
-                    data.seasons.filter((s) => s.status === "ACTIVE").length,
-                  ],
-                  [
-                    uiText("Đã thu hoạch (kg)"),
-                    number(data.lots.reduce((n, l) => n + l.originalKg, 0), uiText.locale),
-                  ],
-                  [
-                    uiText("Bàn giao chờ nhận"),
-                    data.handovers.filter((h) => h.status === "PENDING").length,
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{uiText(label)}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <section className="farm-panel">
-                <h2>{uiText("Vườn của bạn")}</h2>
-                {!data.areas.length ? (
-                  <Empty>
-                    {uiText("Tạo vùng trồng trên bản đồ, sau đó tạo mùa vụ để bắt đầu ghi canh tác.")}{" "}
-                    <Link href="/dashboard/vung-trong">{uiText("Mở bản đồ")}</Link>
-                  </Empty>
-                ) : (
-                  data.areas.map((area) => {
-                    const current = data.seasons.find(
-                      (s) => s.areaId === area.id && s.status === "ACTIVE",
-                    );
-                    return (
-                      <div className="farm-row" key={area.id}>
-                        <div>
-                          <strong>{area.name}</strong>
-                          <p>
-                            {area.crop} ·{" "}
-                            {current?.name ?? uiText("Chưa có mùa vụ hoạt động")}
-                          </p>
-                        </div>
-                        <div className="farmer-actions">
-                          {current ? (
-                            <>
-                              <Link
-                                className="farm-button secondary"
-                                href={seasonHref(current.id)}
-                              >
-                                {uiText("Quản lý mùa vụ ")}</Link>
-                              <Link
-                                className="farm-button"
-                                href={seasonHref(current.id, "log", "SOWING")}
-                              >
-                                {data.activities.some(
-                                  (a) => a.seasonId === current.id,
-                                )
-                                  ? uiText("Ghi nhật ký canh tác")
-                                  : uiText("Ghi nhận gieo trồng")}
-                              </Link>
-                            </>
-                          ) : (
-                            <Link
-                              className="farm-button"
-                              href={`/dashboard/mua-vu?area=${area.id}&action=create`}
-                            >
-                              {uiText("Tạo mùa vụ ")}</Link>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </section>
-              <div className="farm-columns">
-                <section className="farm-panel">
-                  <h2>{uiText("Công việc theo lịch")}</h2>
-                  <TaskList
-                    tasks={data.tasks
-                      .filter((t) => t.status === "PLANNED")
-                      .slice(0, 5)}
-                    seasons={data.seasons}
-                  />
-                </section>
-
-              </div>
-            </>
-          )}
+          {page === "tong-quan" && <FarmerAppHome data={data} name={dashboard.user.fullName}/>}
           {page === "vung-trong" && (
             <GrowingAreaPanel
               areas={data.areas}
@@ -308,7 +228,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
               )}
               {!season && (
                 <>
-                  <div className="farm-filters">
+                  <div className="farm-filters app-season-search">
                     <Field label={uiText("Tìm mùa vụ")}>
                       <input
                         placeholder={uiText("Tên mùa vụ, cây, giống…")}
@@ -316,6 +236,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                         onChange={(e) => setQuery(e.target.value)}
                       />
                     </Field>
+                    <details ref={filtersRef} className="app-filters"><summary><SlidersHorizontal size={18}/>{uiText("Bộ lọc")}<span className="app-filter-count">{[areaFilter,cropFilter,stateFilter,fromDate,toDate].filter(Boolean).length||""}</span></summary><div className="app-filter-fields">
                     <Field label={uiText("Vùng trồng")}>
                       <select
                         value={areaFilter}
@@ -371,47 +292,9 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                         onChange={(e) => setToDate(e.target.value)}
                       />
                     </Field>
+                    <div className="app-filter-actions"><button className="farm-button" onClick={closeFilters}>{uiText("Xong")}</button>{[areaFilter,cropFilter,stateFilter,fromDate,toDate].some(Boolean)&&<button className="farm-button secondary" onClick={()=>{setAreaFilter("");setCropFilter("");setStateFilter("");setFromDate("");setToDate("");closeFilters();}}>{uiText("Xóa bộ lọc")}</button>}</div></div></details>
                   </div>
-                  <PagedTable
-                    headers={[
-                      uiText("Mùa vụ"),
-                      uiText("Vùng / cây"),
-                      uiText("Diện tích"),
-                      uiText("Bắt đầu"),
-                      uiText("Dự kiến thu hoạch"),
-                      uiText("Đã thu hoạch"),
-                      uiText("Trạng thái"),
-                      uiText("Thao tác"),
-                    ]}
-                    rows={seasons.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <Link href={seasonHref(s.id)}>{s.name}</Link>
-                        </td>
-                        <td>
-                          {s.area}
-                          <small>
-                            {s.crop} · {s.variety ?? uiText("Chưa có giống")}
-                          </small>
-                        </td>
-                        <td>{number(s.actualAreaHa, uiText.locale)} ha</td>
-                        <td>{dateLabel(s.startDate, uiText.locale)}</td>
-                        <td>{dateLabel(s.expectedHarvestDate, uiText.locale)}</td>
-                        <td>{number(s.harvestedKg, uiText.locale)} kg</td>
-                        <td>
-                          <Badge status={s.status} />
-                        </td>
-                        <td>
-                          <Link href={seasonHref(s.id)}>{uiText("Quản lý mùa vụ →")}</Link>
-                        </td>
-                      </tr>
-                    ))}
-                    empty={
-                      data.areas.length
-                        ? uiText("Chưa có mùa vụ phù hợp. Chọn Tạo mùa vụ, kế thừa vùng và loại cây.")
-                        : uiText("Hãy tạo vùng trồng trên bản đồ trước khi tạo mùa vụ.")
-                    }
-                  />
+                  <SeasonCards items={seasons} empty={uiText(data.areas.length ? "Chưa có mùa vụ phù hợp." : "Tạo vùng trồng để bắt đầu mùa vụ.")}/>
                 </>
               )}
               {season && (
@@ -425,9 +308,9 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
               )}
             </>
           )}
-          {(page === "lo-nong-san" || page === "ban-giao") && (
+          {(page === "lo-nong-san" || page === "ban-giao" || page === "nhat-ky") && (
             <>
-              <div className="farm-filters">
+              {!selectedLot && page !== "nhat-ky" && <div className="farm-filters app-season-search">
                 <Field label={uiText("Tìm lô / giao dịch")}>
                   <input
                     value={query}
@@ -435,7 +318,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                     placeholder={uiText("Mã lô, cây trồng, cơ sở…")}
                   />
                 </Field>
-                <Field label={uiText("Vùng trồng")}>
+                <details ref={filtersRef} className="app-filters"><summary><SlidersHorizontal size={18}/>{uiText("Bộ lọc")}<span className="app-filter-count">{areaFilter ? "1" : ""}</span></summary><div className="app-filter-fields"><Field label={uiText("Vùng trồng")}>
                   <select
                     value={areaFilter}
                     onChange={(e) => setAreaFilter(e.target.value)}
@@ -447,69 +330,27 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                       </option>
                     ))}
                   </select>
-                </Field>
-              </div>
-              <section className="farm-panel">
-                <h2>
+                </Field><div className="app-filter-actions"><button className="farm-button" onClick={closeFilters}>{uiText("Xong")}</button>{areaFilter&&<button className="farm-button secondary" onClick={()=>{setAreaFilter("");closeFilters();}}>{uiText("Xóa bộ lọc")}</button>}</div></div></details>
+              </div>}
+              {page !== "nhat-ky" && <section className="app-harvest-section">
+                {selectedLot && <Link href="/dashboard/lo-nong-san">{uiText("Xem tất cả lô")}</Link>}
+                <h2 className="sr-only">
                   {page === "ban-giao"
                     ? uiText("Chọn lô để bàn giao")
-                    : uiText("Sản lượng thu hoạch")}
+                    : uiText("Lô thu hoạch")}
                 </h2>
-                <p>{uiText("Đã phân bổ gồm khối lượng chờ nhận và đã tiếp nhận.")}</p>
-                <PagedTable
-                  headers={[
-                    uiText("Lô / nguồn gốc"),
-                    uiText("Ngày thu hoạch"),
-                    uiText("Ban đầu"),
-                    uiText("Đã phân bổ"),
-                    uiText("Còn lại"),
-                    uiText("Thao tác"),
-                  ]}
-                  rows={lots.map((l) => (
-                    <tr key={l.id}>
-                      <td>
-                        <strong>{l.code}</strong>
-                        <small>
-                          {l.area} · {l.crop} · {l.quality ?? uiText("Chưa phân loại")}
-                        </small>
-                        <Link href={seasonHref(l.seasonId)}>
-                          {uiText("Xem mùa vụ & nhật ký ")}</Link>
-                      </td>
-                      <td>{dateLabel(l.harvestDate, uiText.locale)}</td>
-                      <td>{number(l.originalKg, uiText.locale)} kg</td>
-                      <td>{number(l.allocatedKg, uiText.locale)} kg</td>
-                      <td>{number(l.remainingKg, uiText.locale)} kg</td>
-                      <td>
-                        {l.remainingKg > 0 && l.status === "CULTIVATING" ? (
-                          <Link
-                            className="farm-button"
-                            href={`/dashboard/ban-giao?lot=${l.id}&action=handover`}
-                          >
-                            {uiText("Tạo bàn giao ")}</Link>
-                        ) : (
-                          <span>
-                            {uiText(l.remainingKg <= 0
-                              ? "Đã phân bổ hết"
-                              : l.statusLabel)}
-                          </span>
-                        )}{" "}
-                        <Link href={`/dashboard/ban-giao?lot=${l.id}`}>
-                          {uiText("Lịch sử ")}</Link>
-                      </td>
-                    </tr>
-                  ))}
-                  empty={uiText("Chưa có lô thu hoạch. Vào mùa vụ đang hoạt động và chọn Ghi nhận thu hoạch.")}
-                />
-              </section>
+
+                <HarvestCards items={selectedLot ? [selectedLot] : lots} empty={uiText("Chưa có lô thu hoạch.")}/>
+              </section>}
               {selectedLot && (
                 <LotEvidence key={selectedLot.id} lotId={selectedLot.id} />
               )}
-              <section className="farm-panel">
-                <h2>
+              <details id="handover-history" data-tour="farmer-handovers" className="farm-panel app-secondary-details" open>
+                <summary>
                   {uiText("Lịch sử bàn giao ")}{selectedLot && `· ${selectedLot.code}`}
-                </h2>
+                </summary>
                 {selectedLot && (
-                  <Link href="/dashboard/ban-giao">{uiText("Xem tất cả giao dịch")}</Link>
+                  <Link href="/dashboard/lo-nong-san">{uiText("Xem tất cả giao dịch")}</Link>
                 )}
                 <PagedTable
                   headers={[
@@ -532,7 +373,7 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                     )
                     .map((h) => (
                       <tr key={h.id}>
-                        <td>{h.code}</td>
+                        <td><Link href={`/dashboard/lo-nong-san?lot=${h.sourceLotId}`}>{h.code}</Link></td>
                         <td>{h.packer}</td>
                         <td>{formatDateTime(h.date, uiText.locale)}</td>
                         <td>{number(h.quantityKg, uiText.locale)} kg</td>
@@ -551,19 +392,20 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                     ))}
                   empty={uiText("Chưa có giao dịch. Chọn Tạo bàn giao ở lô còn khối lượng phía trên.")}
                 />
-              </section>
+              </details>
             </>
           )}
-          {page === "canh-bao-ai" && (
+          {page === "mua-vu" && !season && params.get("view") === "alerts" && (
             <section className="farm-panel">
               <h2>{uiText("Kiểm tra theo dữ liệu thực tế")}</h2>
-              
-              <Insights items={data.insights} />
+
+              <button className="farm-button secondary" onClick={()=>window.dispatchEvent(new Event("farmchain:open-assistant"))}>{uiText("Xem nhắc việc trong Mầm Mơ")}</button>
             </section>
           )}
-          {page === "nhat-ky" && (
+          {(page === "nhat-ky" || (page === "mua-vu" && !season)) && (
             <section className="farm-panel">
-              <h2>{uiText("Lịch sử thao tác hệ thống")}</h2>
+              {page === "nhat-ky" && <><h2>{uiText("Lịch sử nông hộ")}</h2><p>{uiText("Các lần thu hoạch, bàn giao và công việc đã ghi nhận.")}</p><Link className="farm-button secondary" href="/dashboard/lo-nong-san#handover-history">{uiText("Xem lịch sử bàn giao")}</Link></>}
+              <details open={page === "nhat-ky" || params.get("view") === "history"}><summary>{uiText("Lịch sử thao tác hệ thống")}</summary>
               <p>{data.historyLimit} {uiText(" thao tác gần nhất.")}</p>
               <Field label={uiText("Tìm thao tác")}>
                 <input
@@ -582,22 +424,23 @@ export function FarmerDashboard({ page }: { page: DashboardPage }) {
                 ]}
                 rows={data.history
                   .filter((h) =>
-                    match(h.action, h.entity, h.recordId, h.reason),
+                    match(h.action, auditAction(h.action), h.entity, auditEntity(h.entity), h.recordId, h.reason, auditReason(h.reason)),
                   )
                   .map((h) => (
                     <tr key={h.id}>
                       <td>{formatDateTime(h.occurredAt, uiText.locale)}</td>
-                      <td>{h.action}</td>
-                      <td>{h.entity}</td>
+                      <td>{uiText(auditAction(h.action))}</td>
+                      <td>{uiText(auditEntity(h.entity))}</td>
                       <td className="farm-code">{h.recordId}</td>
-                      <td>{h.reason}</td>
+                      <td>{uiText(auditReason(h.reason))}</td>
                     </tr>
                   ))}
                 empty={uiText("Chưa có thao tác trong đơn vị.")}
-              />
+              /></details>
             </section>
           )}
-          {isForm && (
+          {action==="harvest"&&!season&&<section className="farm-panel" data-tour="harvest-season-picker"><h2>{uiText("Chọn mùa vụ để thu hoạch")}</h2>{data.seasons.filter(s=>s.status==="ACTIVE").map(s=><p key={s.id}><Link className="farm-button" href={seasonHref(s.id,"harvest")}>{s.area} · {s.crop} · {s.name}</Link></p>)}{!data.seasons.some(s=>s.status==="ACTIVE")&&<Empty>{uiText("Chưa có mùa vụ đang canh tác.")}</Empty>}</section>}
+          {isForm && !(action==="harvest"&&!season) && (
             <FarmerForm
               key={`${action}-${season?.id}-${selectedLot?.id}-${task?.id}`}
               action={action!}
@@ -631,6 +474,7 @@ function SeasonDetail({
 }) {
   const uiText = useT();
   const [view, setView] = useState("timeline");
+  const [visibleActivities, setVisibleActivities] = useState(6);
   const [analysis, setAnalysis] = useState<{
     answer?: string;
     reason?: string;
@@ -674,11 +518,15 @@ function SeasonDetail({
                 {uiText("Cập nhật mùa vụ ")}</Link>
             )}
             {s.status === "ACTIVE" && (
-              <Link className="farm-button" href={seasonHref(s.id, "harvest")}>
-                {uiText("Ghi nhận thu hoạch ")}</Link>
+              <Link className="farm-button" data-tour="farmer-harvest" href={seasonHref(s.id,"harvest")}>{uiText("Thu hoạch")}</Link>
+            )}
+            {s.status === "ACTIVE" && (
+              <Link className="farm-button" href={seasonHref(s.id, "log")}>
+                {uiText("Ghi nhật ký")}</Link>
             )}
           </div>
         </div>
+<details className="app-season-metadata"><summary>{uiText("Thông tin mùa vụ")}</summary>
         <dl className="farm-metrics">
           {[
             [uiText("Diện tích thực tế"), `${number(s.actualAreaHa, uiText.locale)} ha`],
@@ -701,31 +549,12 @@ function SeasonDetail({
             </div>
           ))}
         </dl>
-        {s.status === "ACTIVE" ? (
-          <nav className="farmer-actions" aria-label={uiText("Thao tác canh tác nhanh")}>
-            {Object.entries(activityLabels)
-              .filter(([type]) => type !== "HARVEST")
-              .map(([type, label]) => (
-                <Link
-                  className="farm-button secondary"
-                  key={type}
-                  href={seasonHref(s.id, "log", type)}
-                >
-                  {uiText(label)}
-                </Link>
-              ))}
-          </nav>
-        ) : (
-          <p>
-            {s.status === "PLANNED"
-              ? uiText("Chọn Cập nhật mùa vụ để bắt đầu hoạt động khi đến ngày canh tác.")
-              : uiText("Mùa vụ đã đóng. Nhật ký và lô hàng được giữ để truy xuất.")}
-          </p>
-        )}
+</details>
+        {s.status !== "ACTIVE" && <p>{uiText(s.status === "PLANNED" ? "Mùa vụ chưa bắt đầu." : "Mùa vụ đã đóng.")}</p>}
+
       </section>
-      <section className="farm-panel">
+      <details data-tour="farmer-summary" className="farm-panel"><summary>{uiText("Tổng hợp mùa vụ")}</summary>
         <div className="farm-row">
-          <h2>{uiText("Cảnh báo & tổng hợp mùa vụ")}</h2>
           <button
             className="farm-button secondary"
             onClick={summarize}
@@ -734,7 +563,7 @@ function SeasonDetail({
             {busy ? uiText("Đang tổng hợp…") : uiText("Tổng hợp bằng AI")}
           </button>
         </div>
-        <Insights items={data.insights.filter((i) => i.seasonId === s.id)} />
+        <button className="farm-button secondary" onClick={()=>window.dispatchEvent(new Event("farmchain:open-assistant"))}>{uiText("Xem nhắc việc trong Mầm Mơ")}</button>
         {analysis && (
           <div className="farm-message">
             <strong>
@@ -748,35 +577,36 @@ function SeasonDetail({
             </small>
           </div>
         )}
-      </section>
-      <FarmingCalendar
+      </details>
+      <details data-tour="farmer-calendar" className="farm-panel"><summary>{uiText("Lịch canh tác")}</summary><FarmingCalendar
         season={s}
         tasks={data.tasks.filter((t) => t.seasonId === s.id)}
         onReload={onReload}
         setError={setError}
-      />
-      <section className="farm-panel">
-        <div className="farm-row">
-          <h2>{uiText("Nhật ký canh tác · ")}{activities.length} {uiText(" hoạt động")}</h2>
-          <div className="farmer-actions">
+      /></details>
+      <section data-tour="farmer-journal" className="farm-panel app-activity-panel">
+        <div className="farm-row app-activity-heading">
+          <h2>{uiText("Nhật ký")} <span className="app-count">{activities.length}</span></h2>
+          <div className="farmer-actions app-view-switch" role="group" aria-label={uiText("Cách xem nhật ký")}>
             <button
               className={`farm-button ${view === "timeline" ? "" : "secondary"}`}
+              aria-pressed={view === "timeline"}
               onClick={() => setView("timeline")}
             >
-              {uiText("Dòng thời gian ")}</button>
+              {uiText("Danh sách")}</button>
             <button
               className={`farm-button ${view === "table" ? "" : "secondary"}`}
+              aria-pressed={view === "table"}
               onClick={() => setView("table")}
             >
-              {uiText("Bảng lịch sử ")}</button>
+              {uiText("Bảng")}</button>
           </div>
         </div>
         {view === "timeline" ? (
-          <ol className="farm-timeline">
-            {activities.map((a) => (
+          <><ol className="farm-timeline app-activity-list">
+            {activities.slice(0, visibleActivities).map((a) => (
               <li key={a.id}>
-                <time>{formatDateTime(a.occurredAt, uiText.locale)}</time>
-                <strong>{uiText(activityLabels[a.type] ?? a.type)}</strong>
+                <details className="app-activity-entry"><summary><strong>{uiText(activityLabels[a.type] ?? a.type)}</strong><time dateTime={a.occurredAt}>{formatDateTime(a.occurredAt, uiText.locale)}</time><ChevronDown size={17}/></summary><div className="app-activity-body">
                 <p>{a.detail}</p>
                 <p>{activityDescription(a.data, uiText.locale)}</p>
                 <small>{a.locked ? uiText("Đã khóa sau bàn giao") : uiText("Đã lưu")}</small>
@@ -788,6 +618,7 @@ function SeasonDetail({
                       target="_blank"
                       rel="noreferrer"
                     >
+                      {f.mimeType?.startsWith("image/")&&<img className="evidence-saved-image" src={API_URL+f.url} alt={uiText("Ảnh minh chứng")} loading="lazy"/>}
                       {f.name}
                     </a>
                   ))}
@@ -801,13 +632,14 @@ function SeasonDetail({
                     />
                   </details>
                 )}
+                </div></details>
               </li>
             ))}
             {!activities.length && (
               <Empty>
-                {uiText("Chưa có nhật ký. Chọn Gieo trồng hoặc hoạt động đã thực hiện phía trên. ")}</Empty>
+                {uiText("Chưa có nhật ký.")}</Empty>
             )}
-          </ol>
+          </ol>{activities.length > visibleActivities && <button className="app-load-more" onClick={()=>setVisibleActivities(count=>count+6)}>{uiText("Xem thêm")}</button>}</>
         ) : (
           <PagedTable
             headers={[uiText("Ngày giờ"), uiText("Hoạt động"), uiText("Dữ liệu"), uiText("Ghi chú"), uiText("Hồ sơ")]}
@@ -837,12 +669,12 @@ function SeasonDetail({
                 <td>{number(l.originalKg, uiText.locale)} kg</td>
                 <td>{number(l.remainingKg, uiText.locale)} kg</td>
                 <td>
-                  <Link href={`/dashboard/ban-giao?lot=${l.id}`}>
+                  <Link href={`/dashboard/lo-nong-san?lot=${l.id}`}>
                     {uiText("Bàn giao / giao dịch → ")}</Link>
                 </td>
               </tr>
             ))}
-          empty={uiText("Chọn Ghi nhận thu hoạch khi có sản lượng thực tế. Mỗi đợt tạo một mã lô riêng, mùa vụ vẫn tiếp tục.")}
+          empty={uiText("Chưa có lô thu hoạch.")}
         />
       </section>
     </>

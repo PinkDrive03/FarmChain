@@ -28,6 +28,10 @@ class UserAccount(Base):
     __table__ = SCHEMA_TABLES["user_account"]
 
 
+class UserRoleAssignment(Base):
+    __table__ = Base.metadata.tables["user_role_assignment"]
+
+
 class AuthSession(Base):
     __table__ = AUTH_SESSION_TABLE
 
@@ -158,6 +162,10 @@ class LotIncident(Base):
 
 class FileAsset(Base):
     __table__ = SCHEMA_TABLES["file_asset"]
+
+
+class FileAssetContent(Base):
+    __table__ = Base.metadata.tables["file_asset_content"]
 
 
 class LotDocument(Base):

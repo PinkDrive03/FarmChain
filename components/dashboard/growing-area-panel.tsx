@@ -11,20 +11,17 @@ import { useDashboardPreferences } from "@/components/dashboard/dashboard-prefer
 import { api, formatDateTime, type CultivationEntry, type GrowingArea, type Role } from "@/lib/api";
 import { areaInProvince, cropColor, type Coordinate, type ProvinceBoundary } from "@/lib/farm-map";
 
-const Farm3DView = dynamic(() => import("@/components/dashboard/farm-3d-view"), {
-  ssr: false,
-  loading: () => <div className="grid min-h-[460px] place-items-center rounded-2xl bg-farm-50 text-sm text-slate-600"><UiText text={"Đang dựng mô hình 3D…"}/></div>,
-});
+
 
 type EditMode = "view" | "draw" | "edit";
 type CropType = { id: string; name: string; variety: string | null };
 type Province = { code: string; name: string; boundaryAvailable: boolean };
 
-const GrowingAreaMap = dynamic(() => import("./growing-area-map"), { ssr: false, loading: () => <div className="grid h-[500px] place-items-center bg-farm-50 text-sm"><UiText text={"Đang tải bản đồ…"}/></div> });
+const GrowingAreaMap = dynamic(() => import("./growing-area-map"), { ssr: false, loading: () => <div className="growing-area-map-loading grid h-[500px] place-items-center bg-farm-50 text-sm"><UiText text={"Đang tải bản đồ…"}/></div> });
 
 const areaCopy = {
-  vi: { title: "Bản đồ vùng trồng 2D / 3D", map2d: "Bản đồ 2D", model3d: "Mô hình 3D", search: "Tìm", searching: "Đang tìm…", searchLabel: "Tìm địa điểm", searchPlaceholder: "Tìm xã, huyện, tỉnh tại Việt Nam…", select3d: "Chọn một vùng trồng để xem mô hình 3D.", scope: "vùng trong phạm vi", noArea: "Chưa có vùng trồng", edit: "Sửa", create: "Tạo vùng", choose: "Chọn Polygon", area: "Diện tích", crop: "Cây trồng", organization: "Đơn vị quản lý", status: "Trạng thái", active: "Đang hoạt động", vertices: "Số đỉnh", seasons: "Mùa vụ", noSeason: "Chưa khai báo mùa vụ.", ongoing: "Đang tiếp diễn", emptyScope: "Chưa có vùng trồng trong phạm vi", emptyFarmer: "Chọn Tạo vùng và đánh dấu ranh giới trực tiếp trên bản đồ.", emptyReadonly: "Vùng trồng sẽ xuất hiện khi có lô liên quan đúng quyền của bạn.", activity: "Nhật ký canh tác liên quan", noActivity: "Chưa có nhật ký canh tác cho vùng này.", locked: "Đã khóa" },
-  en: { title: "Growing area map 2D / 3D", map2d: "2D map", model3d: "3D model", search: "Search", searching: "Searching…", searchLabel: "Search location", searchPlaceholder: "Search commune, district or province in Vietnam…", select3d: "Select a growing area to view its 3D model.", scope: "areas in scope", noArea: "No growing area", edit: "Edit", create: "Create area", choose: "Select polygon", area: "Area", crop: "Crop", organization: "Managing organization", status: "Status", active: "Active", vertices: "Vertices", seasons: "Crop seasons", noSeason: "No crop season has been declared.", ongoing: "Ongoing", emptyScope: "No growing areas in scope", emptyFarmer: "Select Create area, then mark its boundary directly on the map.", emptyReadonly: "Growing areas will appear when related lots enter your authorized scope.", activity: "Related cultivation log", noActivity: "No cultivation activity has been recorded for this area.", locked: "Locked" },
+  vi: { title: "Bản đồ vùng trồng", map2d: "Bản đồ 2D", model3d: "Mô hình 3D", search: "Tìm", searching: "Đang tìm…", searchLabel: "Tìm địa điểm", searchPlaceholder: "Tìm xã, huyện, tỉnh tại Việt Nam…", select3d: "Chọn một vùng trồng để xem mô hình 3D.", scope: "vùng trong phạm vi", noArea: "Chưa có vùng trồng", edit: "Sửa", create: "Tạo vùng", choose: "Chọn vùng trồng", area: "Diện tích", crop: "Cây trồng", organization: "Đơn vị quản lý", status: "Trạng thái", active: "Đang hoạt động", vertices: "Số đỉnh", seasons: "Mùa vụ", noSeason: "Chưa khai báo mùa vụ.", ongoing: "Đang tiếp diễn", emptyScope: "Chưa có vùng trồng trong phạm vi", emptyFarmer: "Chọn Tạo vùng và đánh dấu ranh giới trực tiếp trên bản đồ.", emptyReadonly: "Vùng trồng sẽ xuất hiện khi có lô liên quan đúng quyền của bạn.", activity: "Nhật ký canh tác liên quan", noActivity: "Chưa có nhật ký canh tác cho vùng này.", locked: "Đã khóa" },
+  en: { title: "Growing area map", map2d: "2D map", model3d: "3D model", search: "Search", searching: "Searching…", searchLabel: "Search location", searchPlaceholder: "Search commune, district or province in Vietnam…", select3d: "Select a growing area to view its 3D model.", scope: "areas in scope", noArea: "No growing area", edit: "Edit", create: "Create area", choose: "Choose growing area", area: "Area", crop: "Crop", organization: "Managing organization", status: "Status", active: "Active", vertices: "Vertices", seasons: "Crop seasons", noSeason: "No crop season has been declared.", ongoing: "Ongoing", emptyScope: "No growing areas in scope", emptyFarmer: "Select Create area, then mark its boundary directly on the map.", emptyReadonly: "Growing areas will appear when related lots enter your authorized scope.", activity: "Related cultivation log", noActivity: "No cultivation activity has been recorded for this area.", locked: "Locked" },
 } as const;
 
 export function GrowingAreaPanel({
@@ -45,7 +42,6 @@ export function GrowingAreaPanel({
   const copy = areaCopy[locale];
   const [items, setItems] = useState(areas);
   const [selectedId, setSelectedId] = useState(areas[0]?.id ?? "");
-  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d");
   const [editMode, setEditMode] = useState<EditMode>("view");
   const [draft, setDraft] = useState<Coordinate[]>([]);
   const [cropTypes, setCropTypes] = useState<CropType[]>([]);
@@ -58,7 +54,11 @@ export function GrowingAreaPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
-  const filteredItems = useMemo(() => provinceCode ? (province?.code === provinceCode ? items.filter((item) => areaInProvince(item, province)) : []) : items, [items, province, provinceCode]);
+  const [showHistory,setShowHistory]=useState(false);
+  const filteredItems = useMemo(() => {
+    const visible=role==="FARMER"&&!showHistory?items.filter(item=>item.showOnCultivationMap!==false):items;
+    return provinceCode ? (province?.code===provinceCode?visible.filter(item=>areaInProvince(item,province)):[]):visible;
+  }, [items, province, provinceCode,role,showHistory]);
   const selected = editMode === "draw" ? undefined : filteredItems.find((item) => item.id === selectedId) ?? filteredItems[0];
   const legend = [...new Set(filteredItems.map((item) => item.crop))];
   const logs = entries.filter((entry) => entry.areaId === selected?.id);
@@ -104,7 +104,6 @@ export function GrowingAreaPanel({
   function changeProvince(code: string) {
     setProvinceCode(code);
     setSelectedId("");
-    setViewMode("2d");
     setError("");
     setNotice("");
   }
@@ -113,7 +112,6 @@ export function GrowingAreaPanel({
     if (!province?.geometry || provinceLoading) { setError("Hãy chọn tỉnh/thành phố trước khi khoanh vùng trồng."); return; }
     setSelectedId("");
     setEditMode("draw");
-    setViewMode("2d");
     setDraft([]);
     setName("");
     setCropName("");
@@ -125,7 +123,6 @@ export function GrowingAreaPanel({
     if (!selected?.boundaryGeojson || !selected.canEdit) return;
     if (!province?.geometry) { setError("Hãy chọn tỉnh/thành phố chứa vùng trồng trước khi chỉnh sửa."); return; }
     setEditMode("edit");
-    setViewMode("2d");
     setDraft(selected.boundaryGeojson.coordinates[0].slice(0, -1) as Coordinate[]);
     setName(selected.name);
     setCropName(selected.crop);
@@ -173,29 +170,26 @@ export function GrowingAreaPanel({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="growing-area-panel space-y-5" data-editing={editMode !== "view"} data-tour={editMode !== "view" ? "area-editor" : undefined}>
       <section data-reveal className="overflow-hidden rounded-lg border border-farm-200 bg-white">
         <div className="border-b border-farm-100 bg-farm-900 px-5 py-5 text-white sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div><h2 className="mt-1 text-2xl font-black tracking-tight">{uiText(copy.title)}</h2></div>
-            <div className="flex rounded-xl border border-white/20 bg-white/10 p-1 backdrop-blur">
-              <button type="button" onClick={() => setViewMode("2d")} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-bold ${viewMode === "2d" ? "bg-white text-farm-950 shadow" : "text-white hover:bg-white/10"}`}><MapIcon size={17} /> {uiText(copy.map2d)}</button>
-              <button type="button" onClick={() => setViewMode("3d")} disabled={!selected?.boundaryGeojson} className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-45 ${viewMode === "3d" ? "bg-white text-farm-950 shadow" : "text-white hover:bg-white/10"}`}><Box size={17} /> {uiText(copy.model3d)}</button>
-            </div>
           </div>
         </div>
 
-        <div className="grid gap-0 xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.65fr)]">
-          <div className="min-w-0 border-b border-farm-100 p-4 sm:p-5 xl:border-b-0 xl:border-r">
+        <div className={`growing-area-layout grid gap-0 ${role === "FARMER" ? "grid-cols-1" : "xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.65fr)]"}`}>
+          <div className={`growing-area-map-pane min-w-0 border-b border-farm-100 p-4 sm:p-5 ${role === "FARMER" ? "" : "xl:border-b-0 xl:border-r"}`}>
             <div className="mb-3 flex flex-wrap items-end gap-2">
-              <label className="min-w-0 flex-1 text-sm font-bold text-slate-700">{uiText("Tỉnh / thành phố ")}<select aria-label={uiText("Tỉnh / thành phố")} value={provinceCode} onChange={(event) => changeProvince(event.target.value)} disabled={editMode !== "view" || saving} className="field-control mt-2">
+              {role==="FARMER"&&<label className="text-sm font-bold text-slate-700">{uiText("Hiển thị vùng")}<select aria-label={uiText("Hiển thị vùng")} className="field-control mt-2" value={showHistory?"all":"growing"} onChange={e=>setShowHistory(e.target.value==="all")}><option value="growing">{uiText("Đang canh tác")}</option><option value="all">{uiText("Tất cả / lịch sử")}</option></select></label>}
+              <label className="min-w-0 flex-1 text-sm font-bold text-slate-700">{uiText("Tỉnh / thành phố ")}<select data-tour="province" aria-label={uiText("Tỉnh / thành phố")} value={provinceCode} onChange={(event) => changeProvince(event.target.value)} disabled={editMode !== "view" || saving} className="field-control mt-2">
                   <option value="">{uiText("Toàn Việt Nam")}</option>
                   {provinces.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
                 </select>
               </label>
               {provinceCode && editMode === "view" && <button type="button" onClick={() => changeProvince("")} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-farm-300 bg-white px-3 text-sm font-bold text-farm-900"><RotateCcw size={15} /> {uiText(" Toàn quốc")}</button>}
             </div>
-            <div className={viewMode === "2d" ? "relative block" : "hidden"}>
+            <div className="relative block">
               <GrowingAreaMap areas={filteredItems} selectedId={selected?.id} focusAreaId={selectedId} draft={draft} editMode={editMode} province={province} onSelect={setSelectedId} onDraftChange={setDraft} onError={setError} />
               {provinceLoading && <div role="status" className="absolute inset-0 grid place-items-center rounded-2xl bg-white/90 text-sm font-semibold text-farm-950">{uiText("Đang tải ranh giới tỉnh/thành…")}</div>}
             </div>
@@ -204,8 +198,6 @@ export function GrowingAreaPanel({
               {selected && <span role="status" className="font-bold text-farm-950">{uiText("Đang chọn: ")}{selected.name} · {formatArea(selected.areaSquareMeters)}</span>}
               {province && <span className="ml-auto text-slate-500">{uiText("Ranh giới tham khảo · ")}<a href={province.source ?? "https://www.geoboundaries.org"} target="_blank" rel="noreferrer" className="underline">{uiText("Nguồn bản đồ")}</a></span>}
             </div>
-            {viewMode === "3d" && selected && <Farm3DView area={selected} />}
-            {viewMode === "3d" && !selected && <div className="grid min-h-[460px] place-items-center rounded-2xl bg-farm-50 text-sm text-slate-600">{uiText(copy.select3d)}</div>}
 
             {editMode !== "view" && <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-bold text-amber-950">{editMode === "draw" ? uiText("Tạo ranh giới mới") : uiText("Chỉnh sửa ranh giới")}</p><p className="mt-1 text-sm text-amber-900">{uiText("Nhấp bản đồ để thêm đỉnh; kéo chấm xanh để điều chỉnh. Có thể xóa từng đỉnh bên dưới.")}</p></div><button type="button" onClick={() => setDraft([])} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-amber-300 bg-white px-3 text-sm font-bold text-amber-950"><RotateCcw size={15} /> {uiText(" Vẽ lại")}</button></div>
@@ -214,18 +206,18 @@ export function GrowingAreaPanel({
             </div>}
           </div>
 
-          <aside className="min-w-0 bg-white p-5 sm:p-6">
+          <aside className="growing-area-details min-w-0 bg-white p-5 sm:p-6">
             {editMode === "view" ? <>
-              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-farm-600">{filteredItems.length} {uiText(copy.scope)}</p><h3 className="mt-1 text-xl font-black text-farm-950">{uiText(selected?.name ?? copy.noArea)}</h3></div><div className="flex gap-2">{selected?.canEdit && selected.boundaryGeojson && <button type="button" onClick={beginEdit} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-farm-300 bg-white px-3 text-sm font-bold text-farm-900 hover:bg-farm-50"><Pencil size={15} /> {uiText(copy.edit)}</button>}{role === "FARMER" && <button type="button" onClick={beginCreate} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-farm-900 px-3 text-sm font-bold text-white hover:bg-farm-700"><Plus size={16} /> {uiText(copy.create)}</button>}</div></div>
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.15em] text-farm-600">{filteredItems.length} {uiText(copy.scope)}</p><h3 className="mt-1 text-xl font-black text-farm-950">{uiText(selected?.name ?? copy.noArea)}</h3></div><div className="flex gap-2">{selected?.canEdit && selected.boundaryGeojson && <button type="button" onClick={beginEdit} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-farm-300 bg-white px-3 text-sm font-bold text-farm-900 hover:bg-farm-50"><Pencil size={15} /> {uiText(copy.edit)}</button>}{role === "FARMER" && <button type="button" data-tour="create-area" onClick={beginCreate} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-farm-900 px-3 text-sm font-bold text-white hover:bg-farm-700"><Plus size={16} /> {uiText(copy.create)}</button>}</div></div>
               {filteredItems.length > 0 && <label className="mt-5 block text-sm font-bold text-slate-700">{uiText(copy.choose)}<select value={selected?.id ?? ""} onChange={(event) => setSelectedId(event.target.value)} className="field-control mt-2">{filteredItems.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.crop}</option>)}</select></label>}
               {selected ? <>
-                <dl className="mt-5 grid grid-cols-2 gap-3"><Info label={uiText(copy.area)} value={formatArea(selected.areaSquareMeters)} /><Info label={uiText(copy.crop)} value={selected.crop} /><Info label={uiText(copy.organization)} value={selected.organization} wide /><Info label={uiText(copy.status)} value={selected.status === "ACTIVE" ? copy.active : selected.status} /><Info label={uiText(copy.vertices)} value={String(Math.max(0, (selected.boundaryGeojson?.coordinates[0]?.length ?? 1) - 1))} /></dl>
+                {role === "FARMER" ? <><dl className="mt-5 grid grid-cols-2 gap-3"><Info label={uiText(copy.area)} value={formatArea(selected.areaSquareMeters)} /><Info label={uiText(copy.crop)} value={selected.crop}/></dl><details className="app-map-extra"><summary>{uiText("Thông tin vùng trồng")}</summary><dl className="grid grid-cols-2 gap-3"><Info label={uiText(copy.organization)} value={selected.organization} wide/><Info label={uiText(copy.status)} value={selected.status === "ACTIVE" ? copy.active : selected.status}/><Info label={uiText(copy.vertices)} value={String(Math.max(0,(selected.boundaryGeojson?.coordinates[0]?.length??1)-1))}/></dl></details></> : <dl className="mt-5 grid grid-cols-2 gap-3"><Info label={uiText(copy.area)} value={formatArea(selected.areaSquareMeters)} /><Info label={uiText(copy.crop)} value={selected.crop} /><Info label={uiText(copy.organization)} value={selected.organization} wide /><Info label={uiText(copy.status)} value={selected.status === "ACTIVE" ? copy.active : selected.status} /><Info label={uiText(copy.vertices)} value={String(Math.max(0, (selected.boundaryGeojson?.coordinates[0]?.length ?? 1) - 1))} /></dl>}
                 {role === "FARMER" && <div className="mt-5 border-t border-farm-100 pt-4">
                   <p className="mb-3 text-sm font-semibold">{uiText("Bước tiếp theo")}</p>
                   <div className="farmer-actions">{selected.seasons.filter(s => s.status === "ACTIVE").length ? selected.seasons.filter(s => s.status === "ACTIVE").map(s => <div key={s.id} className="farmer-actions"><Link className="farm-button secondary" href={seasonHref(s.id)}>{uiText("Quản lý mùa vụ · ")}{s.name}</Link><Link className="farm-button" href={seasonHref(s.id,"log","IRRIGATION")}>{uiText("Ghi nhật ký canh tác")}</Link></div>) : <Link className="farm-button" href={`/dashboard/mua-vu?area=${selected.id}&action=create`}>{uiText("Tạo mùa vụ")}</Link>}</div>
-                  {farmerData && <div className="mt-4 space-y-2 text-sm"><p><strong>{uiText("Lô thu hoạch:")}</strong> {farmerData.lots.filter(l=>l.areaId===selected.id).length}</p><p><strong>{uiText("Gần nhất:")}</strong> {logs[0] ? `${uiText(logs[0].activity)} · ${formatDateTime(logs[0].occurredAt, uiText.locale)}` : uiText("Chưa có nhật ký")}</p><p><strong>{uiText("Cần kiểm tra:")}</strong> {farmerData.insights.filter(i=>i.areaId===selected.id).length} {uiText(" mục theo quy tắc")}</p>{farmerData.insights.filter(i=>i.areaId===selected.id).slice(0,2).map(i=><p key={i.id}><Link href={seasonHref(i.seasonId)}>{uiText(i.message)}</Link></p>)}</div>}
+                  {farmerData && <details className="app-map-extra"><summary>{uiText("Lịch sử vùng trồng")}</summary><p>{uiText("Lô thu hoạch:")} {farmerData.lots.filter(l=>l.areaId===selected.id).length}</p><p>{logs[0]?`${uiText(logs[0].activity)} · ${formatDateTime(logs[0].occurredAt,uiText.locale)}`:uiText("Chưa có nhật ký")}</p><button className="farm-button secondary" onClick={()=>window.dispatchEvent(new Event("farmchain:open-assistant"))}>{uiText("Hỏi Mầm Mơ")}</button></details>}
                 </div>}
-                <div className="mt-5 border-t border-farm-100 pt-5"><h4 className="font-black text-farm-950">{uiText(copy.seasons)}</h4>{selected.seasons.length ? <div className="mt-3 space-y-2">{selected.seasons.map((season) => <div key={season.id} className="rounded-xl border border-farm-100 bg-white p-3"><p className="font-bold">{season.name}</p><p className="mt-1 text-xs text-slate-600">{formatDate(season.startDate)} – {uiText(season.endDate ? formatDate(season.endDate) : copy.ongoing)} · {season.status}</p></div>)}</div> : <p className="mt-2 text-sm text-slate-600">{uiText(copy.noSeason)}</p>}</div>
+                {role === "FARMER" ? <details className="app-map-extra"><summary>{uiText(copy.seasons)}</summary>{selected.seasons.map(season=><Link className="app-map-season-link" key={season.id} href={seasonHref(season.id)}>{season.name}<small>{formatDate(season.startDate)} · {season.status}</small></Link>)}</details> : <div className="mt-5 border-t border-farm-100 pt-5"><h4 className="font-black text-farm-950">{uiText(copy.seasons)}</h4>{selected.seasons.length ? <div className="mt-3 space-y-2">{selected.seasons.map((season) => <div key={season.id} className="rounded-xl border border-farm-100 bg-white p-3"><p className="font-bold">{season.name}</p><p className="mt-1 text-xs text-slate-600">{formatDate(season.startDate)} – {uiText(season.endDate ? formatDate(season.endDate) : copy.ongoing)} · {season.status}</p></div>)}</div> : <p className="mt-2 text-sm text-slate-600">{uiText(copy.noSeason)}</p>}</div>}
               </> : <div className="mt-8 rounded-2xl border border-dashed border-farm-300 bg-white p-6 text-center"><MapPin className="mx-auto text-farm-600" /><p className="mt-3 font-bold text-farm-950">{uiText(copy.emptyScope)}</p><p className="mt-1 text-sm text-slate-600">{uiText(role === "FARMER" ? copy.emptyFarmer : copy.emptyReadonly)}</p></div>}
             </> : <div>
               <p className="text-xs font-bold uppercase tracking-[.15em] text-farm-600">{uiText("Thông tin vùng trồng")}</p><h3 className="mt-1 text-xl font-black text-farm-950">{editMode === "draw" ? uiText("Tạo vùng mới") : uiText("Cập nhật vùng")}</h3>

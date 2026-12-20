@@ -1,76 +1,68 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { Send } from "lucide-react";
+import Link from "next/link";
+import { api, type DashboardData } from "@/lib/api";
 import { useT } from "@/components/language-provider";
-import { api, type DashboardData, type Lot } from "@/lib/api";
-import type { FarmerData } from "@/lib/farmer";
-import type { PackerData } from "@/lib/packer";
-import type { QaData } from "@/lib/quality";
 import { FloatingAssistant, type AssistantAlert } from "./floating-assistant";
 
-type Answer = { answer: string | null; status: string };
-export function WorkspaceAssistant({ data }: { data: DashboardData }) {
-  const [alerts, setAlerts] = useState<AssistantAlert[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  const role = data.user.role;
-  useEffect(() => {
-    const controller = new AbortController();
-    let pending = false;
-    async function load() {
-      if (pending || document.hidden) return;
-      pending = true;
-      try {
-        let next: AssistantAlert[] = [];
-        if (role === "FARMER") {
-          const r = await api<FarmerData>("/api/farmer/workspace", { signal: controller.signal });
-          next = r.insights.map(i => ({ id: i.id, message: i.message, href: `/dashboard/mua-vu?season=${encodeURIComponent(i.seasonId)}` }));
-        } else if (role === "PACKER") {
-          const r = await api<PackerData>("/api/packer/workspace", { signal: controller.signal });
-          next = r.insights.map(i => ({ id: i.id, message: i.message, href: `/dashboard/kho-nguyen-lieu?lot=${encodeURIComponent(i.lotId)}` }));
-        } else if (role === "QA") {
-          const r = await api<QaData>("/api/qa/workspace", { signal: controller.signal });
-          next = r.alerts.filter(a => !["RESOLVED", "DISMISSED"].includes(a.status)).map(a => ({ id: a.id, message: a.reason, href: `/dashboard/kiem-duyet?lot=${encodeURIComponent(a.lotId)}&tab=6` }));
-        } else if (role === "ADMIN") {
-          const r = await api<{ alerts: { id: string; description: string; status: string; severity: string }[] }>("/api/admin/control/ai", { signal: controller.signal });
-          next = r.alerts.filter(a => !["RESOLVED", "DISMISSED"].includes(a.status)).map(a => ({ id: a.id, message: a.description, urgent: ["HIGH", "CRITICAL"].includes(a.severity), href: "/dashboard/ai-monitoring" }));
-        }
-        if (!controller.signal.aborted) { setAlerts(next); setError(""); }
-      } catch { if (!controller.signal.aborted) setError("Chưa tải được cảnh báo mới nhất."); }
-      finally { pending = false; if (!controller.signal.aborted) setLoading(false); }
-    }
-    void load();
-    const timer = window.setInterval(load, 60000);
-    const refresh = () => { if (!document.hidden) void load(); };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => { controller.abort(); clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
-  }, [data.user.id, role, data.serverTime, revision]);
-  const variants = { FARMER: "farmer", PACKER: "packer", QA: "qa", ADMIN: "admin", CUSTOMER: "buyer" } as const;
-  return <FloatingAssistant identity={data.user.id} alerts={alerts} loading={loading} error={error} variant={variants[role]} onRefresh={() => setRevision(v => v + 1)}><StaffChat lots={data.lots}/></FloatingAssistant>;
+type Feed = { items: AssistantAlert[]; lots: {id:string;code:string;status:string}[]; checkedAt:string };
+type Answer = {answer:string|null;status:string;source:string;items:AssistantAlert[];references:{id:string;href?:string;type?:string}[]};
+export function WorkspaceAssistant({data}:{data:DashboardData}) {
+  const t = useT(), params = useSearchParams();
+  const [feed, setFeed] = useState<Feed|null>(null), [error,setError] = useState(""), [loading,setLoading] = useState(true);
+  const generation = useRef(0);
+  const refresh = useCallback(async (signal?:AbortSignal) => {
+    const version=++generation.current;
+    try {
+      const next=await api<Feed>("/api/assistant/workspace",{signal,cache:"no-store",headers:{"Accept-Language":t.locale}});
+      if(!signal?.aborted&&version===generation.current){setFeed(next);setError("");}
+    } catch {if(!signal?.aborted&&version===generation.current){setFeed(null);setError("Chưa tải được cảnh báo mới nhất.");}}
+    finally {if(!signal?.aborted&&version===generation.current)setLoading(false);}
+  },[t.locale]);
+  useEffect(()=>{
+    const controller=new AbortController();setLoading(true);
+    const update=()=>{if(!document.hidden)void refresh(controller.signal);};
+    const offline=()=>{generation.current++;setFeed(null);setLoading(false);setError("Không có kết nối mạng. Cảnh báo sẽ được cập nhật khi kết nối lại.");};
+    update();const timer=setInterval(update,60000);
+    window.addEventListener("focus",update);window.addEventListener("online",update);window.addEventListener("offline",offline);document.addEventListener("visibilitychange",update);
+    return()=>{controller.abort();generation.current++;clearInterval(timer);window.removeEventListener("focus",update);window.removeEventListener("online",update);window.removeEventListener("offline",offline);document.removeEventListener("visibilitychange",update);};
+  },[refresh,data.user.id,data.serverTime]);
+  const variant={FARMER:"farmer",PACKER:"packer",QA:"qa",ADMIN:"admin",CUSTOMER:"buyer"} as const;
+  return <FloatingAssistant identity={data.user.id} alerts={feed?.items??[]} loading={loading} error={error} variant={variant[data.user.role]} onRefresh={()=>void refresh()}>
+    <StaffChat key={`${data.user.id}:${t.locale}`} feed={feed} currentLot={params.get("lot")||""}/>
+  </FloatingAssistant>;
 }
 
-function StaffChat({ lots }: { lots: Lot[] }) {
-  const t = useT();
-  const [lotId, setLotId] = useState(lots[0]?.id ?? "");
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<Answer | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function ask(e: FormEvent) {
-    e.preventDefault();
-    if (busy || !lotId || question.trim().length < 3) return;
-    setBusy(true); setError(""); setAnswer(null);
-    try { setAnswer(await api<Answer>(`/api/lots/${encodeURIComponent(lotId)}/assistant`, { method: "POST", body: JSON.stringify({ question: question.trim(), locale: t.locale }) })); }
-    catch (e) { setError(e instanceof Error ? e.message : "Không gửi được câu hỏi."); }
-    finally { setBusy(false); }
+function StaffChat({feed,currentLot}:{feed:Feed|null;currentLot:string}) {
+  const t=useT();
+  const [lot,setLot]=useState(currentLot),[question,setQuestion]=useState(""),[answer,setAnswer]=useState<Answer|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const generation=useRef(0);
+  useEffect(()=>{generation.current++;setLot(currentLot);setAnswer(null);setError("");setBusy(false);},[currentLot]);
+  useEffect(()=>()=>{generation.current++;},[]);
+  async function ask(value:string) {
+    if(busy||value.trim().length<3)return;
+    const version=++generation.current;setBusy(true);setError("");setAnswer(null);setQuestion(value);
+    try {
+      const result=await api<Answer>("/api/assistant/workspace",{method:"POST",headers:{"Accept-Language":t.locale},body:JSON.stringify({question:value.trim(),locale:t.locale,lot_id:lot||null})});
+      if(version===generation.current)setAnswer(result);
+    } catch(e){if(version===generation.current)setError(e instanceof Error?e.message:"Không gửi được câu hỏi.");}
+    finally {if(version===generation.current)setBusy(false);}
   }
-  if (!lots.length) return <p>{t("Chọn một lô nông sản sau khi có dữ liệu để hỏi trợ lý.")}</p>;
-  return <div className="assistant-chat"><p>{t("Bạn muốn kiểm tra điều gì về lô nông sản?")}</p><form onSubmit={ask}>
-    <label htmlFor="assistant-lot">{t("Lô nông sản")}</label><select id="assistant-lot" value={lotId} disabled={busy} onChange={e => { setLotId(e.target.value); setAnswer(null); setError(""); }}>{lots.map(l => <option key={l.id} value={l.id}>{l.code} · {l.name}</option>)}</select>
-    <label htmlFor="assistant-question">{t("Câu hỏi của bạn")}</label><textarea id="assistant-question" required minLength={3} maxLength={1000} disabled={busy} placeholder={t("Ví dụ: Lô này cần bổ sung gì?")} value={question} onChange={e => setQuestion(e.target.value)}/>
-    <button type="submit" className="assistant-send" disabled={busy}><Send size={16}/>{t(busy ? "Đang đối chiếu…" : "Gửi câu hỏi")}</button>
-  </form>{error && <p role="alert">{t(error)}</p>}{answer && <p className="assistant-answer" role="status">{t(answer.answer || "Trợ lý chưa khả dụng. Bạn vẫn có thể xem cảnh báo và hồ sơ lô.")}</p>}</div>;
+  function submit(event:FormEvent){event.preventDefault();void ask(question);}
+  return <div className="assistant-chat">
+    <div className="assistant-prompts">{["Hôm nay cần làm gì?","Có bất thường nào?"].map(q=><button key={q} disabled={busy||!feed} onClick={()=>void ask(t(q))}>{t(q)}</button>)}</div>
+    <form onSubmit={submit}><label htmlFor="assistant-lot">{t("Phạm vi hỏi đáp")}</label><select id="assistant-lot" value={lot} disabled={busy} onChange={e=>{setLot(e.target.value);setAnswer(null);setError("");}}><option value="">{t("Công việc của tôi")}</option>{feed?.lots.map(l=><option key={l.id} value={l.id}>{l.code}</option>)}</select>
+      <label htmlFor="assistant-question">{t("Câu hỏi của bạn")}</label><textarea id="assistant-question" required minLength={3} maxLength={1000} disabled={busy} value={question} onChange={e=>setQuestion(e.target.value)}/>
+      <button type="submit" className="assistant-send" disabled={busy||!feed}><Send size={16}/>{t(busy?"Đang đối chiếu…":"Gửi câu hỏi")}</button>
+    </form>
+    {error&&<p role="alert">{t(error)}</p>}
+    {answer&&<div className="assistant-answer" role="status">
+      {answer.status==="RETRIEVED"?<><p>{t(answer.items.length?"Các việc cần bạn xem:":"Chưa có việc phù hợp trong hồ sơ hiện tại.")}</p><ul>{answer.items.map(item=><li key={item.id}><Link href={item.href||"/dashboard/tong-quan"}>{item.subject&&`${item.subject} · `}{t(item.message)}</Link></li>)}</ul></>:<p>{answer.answer||t("AI hiện chưa khả dụng hoặc chưa đủ dữ liệu có căn cứ để trả lời. Hãy xem các mục trong hồ sơ hoặc chọn câu hỏi gợi ý.")}</p>}
+      <small>{t(answer.source==="DATABASE_RETRIEVAL"?"Từ dữ liệu hệ thống":"Phân tích từ mô hình AI")}</small>
+      {answer.references.length>0&&<details><summary>{t("Căn cứ dữ liệu")}</summary><ul>{answer.references.map((ref,index)=><li key={index}>{ref.href?<Link href={ref.href}>{ref.id}</Link>:ref.id}</li>)}</ul></details>}
+    </div>}
+  </div>;
 }

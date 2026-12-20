@@ -62,16 +62,21 @@ def create_received(farmer, packer, quantity=100):
         json={"expected_version": lot["version"], "received_kg": quantity},
     )
     assert response.status_code == 200, response.text
-    return response.json()["lot"]
+    from facility_helpers import input_result
+    return input_result(packer,response.json()["lot"])
 
 
 def approve(packer, qa, lot):
+    from facility_helpers import input_result
+    view=next(l for l in packer.get('/api/packer/workspace').json()['lots'] if l['id']==lot['id'])
+    if view['inputQuality']['status']!='APPROVED':lot=input_result(packer,lot)
     response = packer.post(
         f"/api/lots/{lot['id']}/package",
         json={
             "expected_version": lot["version"],
             "packaged_kg": lot["availableKg"],
             "handler_name": "Nhân viên kiểm thử",
+            "qa_org_id": qa.get("/api/auth/me").json()["user"]["organizationId"],
             "steps": "Kiểm tra và đóng gói",
         },
     )
@@ -545,6 +550,7 @@ def test_qa_checklist_supplements_and_versioned_corrections():
                 "expected_version": lot["version"],
                 "packaged_kg": 13,
                 "handler_name": "Kiểm thử QA",
+                "qa_org_id": "org-enterprise",
                 "steps": "Phân loại và kiểm tra",
             },
         ).json()["lot"]

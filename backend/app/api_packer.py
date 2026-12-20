@@ -1,6 +1,7 @@
 """Packer WMS projections and commands. Stock stays on harvest_lot; no parallel inventory DB."""
 
 from decimal import Decimal
+from .qr_links import published_qr_url
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import Field
@@ -19,6 +20,7 @@ from .api_common import (
     uid,
     as_iso,
     role_code,
+    has_role,
     idempotent_result,
     save_idempotent,
     receipt_for,
@@ -44,6 +46,8 @@ from .models import (
     TraceDossierVersion,
     QAReview,
     AuditLog,
+    FileAsset,
+    CultivationActivityAttachment,
 )
 from .workflow import stock, transition, choose_qa
 from .packer import (
@@ -53,6 +57,8 @@ from .packer import (
     assert_not_blocked,
     commercial_check,
     receipt_loss,
+    cultivation_log_ids,
+    is_finished,
 )
 from .cultivation import effective_detail
 
@@ -147,6 +153,7 @@ def findings_for(db, lot):
 
 
 def lot_projection(db, lot):
+    from .facility import input_quality, can_release_packed_lot
     events = (
         db.query(ChainOutbox)
         .filter_by(entity_id=lot.lot_id)
@@ -169,10 +176,23 @@ def lot_projection(db, lot):
         reason = "Đủ điều kiện chất lượng; đối chiếu tồn kho khi xuất."
     except HTTPException as exc:
         reason = str(exc.detail)
+        if is_finished(db, lot):
+            reason = {
+                "PACKAGED": "Cần kiểm định thành phẩm trước khi phát hành QR.",
+                "QA_PENDING": "Chờ tiếp nhận kiểm định thành phẩm.",
+                "QA_REVIEWING": "Kiểm định thành phẩm chưa ban hành kết quả.",
+                "QA_SUPPLEMENT": "Cần bổ sung hồ sơ kiểm định thành phẩm.",
+                "QA_RETEST_PENDING": "Chờ tái kiểm định thành phẩm.",
+                "REJECTED": "Thành phẩm không đạt kiểm định.",
+            }.get(lot.status, reason)
+    can_release = can_release_packed_lot(db, lot)
+    if can_release:
+        reason = "Đã đạt kiểm định đầu vào; có thể phát hành QR và xuất kho."
     return {
         **serialize_lot(db, lot),
         **inventory_json(db, lot),
         "origins": origins_json(db, lot),
+        "inputQuality": input_quality(db, lot),
         "blockchain": {
             "status": events[0].status if events else "NOT_ANCHORED",
             "confirmed": sum(e.status == "CONFIRMED" for e in events),
@@ -206,11 +226,12 @@ def lot_projection(db, lot):
             else None
         ),
         "commercialEligible": eligible,
+        "packingReleaseEligible": can_release,
         "commercialReason": reason,
         "qr": (
             {
                 "code": qr.batch_code,
-                "url": qr.canonical_uri,
+                "url": published_qr_url(qr.canonical_uri, qr.batch_code),
                 "imageUrl": f"/api/public/trace/{qr.batch_code}/qr.svg",
             }
             if qr
@@ -220,7 +241,7 @@ def lot_projection(db, lot):
 
 
 @router.get("/api/packer/workspace")
-def workspace(db: DB, user: Packer):
+def workspace(db: DB, user: Staff):
     lots = scoped_lots(db, user).order_by(HarvestLot.updated_at.desc()).all()
     org_users = db.query(UserAccount.user_id).filter_by(
         organization_id=user.organization_id
@@ -239,18 +260,10 @@ def workspace(db: DB, user: Packer):
         .order_by(StockDispatch.created_at.desc())
         .all()
     )
-    qa_orgs = (
-        db.query(Organization)
-        .join(UserAccount)
-        .join(Role)
-        .filter(
-            Role.role_code == "QA",
-            UserAccount.status == "ACTIVE",
-            Organization.status == "ACTIVE",
-        )
-        .distinct()
-        .all()
-    )
+    qa_orgs = [o for o in db.query(Organization).filter_by(status="ACTIVE")
+        if any(has_role(db,u,"QA") for u in db.query(UserAccount).filter_by(organization_id=o.organization_id,status="ACTIVE"))]
+    if has_role(db,user,"QA") and has_role(db,user,"PACKER"):
+        qa_orgs = [o for o in qa_orgs if o.organization_id == user.organization_id]
     return {
         "lots": [
             {
@@ -299,13 +312,10 @@ def workspace(db: DB, user: Packer):
 
 @router.get("/api/lots/{lot_id}/workflow-details")
 def details(lot_id: str, db: DB, user: Staff):
-    lot = get_scoped_lot(db, user, lot_id)
+    lot = get_scoped_lot(db, user, lot_id, lock=False)
     ancestry = origin_lots(db, lot)
     ids = [l.lot_id for l in ancestry]
-    logs = {
-        l.log_id
-        for l in db.query(LotCultivationLog).filter(LotCultivationLog.lot_id.in_(ids))
-    }
+    logs = cultivation_log_ids(db, lot)
     activities = (
         db.query(CultivationActivity)
         .filter(CultivationActivity.log_id.in_(logs))
@@ -349,6 +359,13 @@ def details(lot_id: str, db: DB, user: Staff):
         .all()
     )
     requests = SCHEMA_TABLES["supplement_request"]
+    photos = {}
+    for attachment, asset in (db.query(CultivationActivityAttachment, FileAsset)
+        .join(FileAsset, FileAsset.file_id == CultivationActivityAttachment.file_id)
+        .filter(CultivationActivityAttachment.activity_id.in_([a.activity_id for a in activities]))):
+        photos.setdefault(attachment.activity_id, []).append({
+            "id": asset.file_id, "name": asset.file_name, "mimeType": asset.mime_type,
+            "url": f"/api/lots/{lot_id}/files/{asset.file_id}"})
     from .models import QAInspectionReport
     from .quality import report_json
 
@@ -362,6 +379,7 @@ def details(lot_id: str, db: DB, user: Staff):
                 "data": a.activity_data_json,
                 "date": as_iso(a.activity_at),
                 "seasonId": db.get(CultivationLog, a.log_id).season_id,
+                "files": photos.get(a.activity_id, []),
             }
             for a in activities
         ],
@@ -650,7 +668,11 @@ def submit_qa(
         .first()
     )
     old = lot.status
-    lot.qa_org_id = choose_qa(db, body.qa_org_id or lot.qa_org_id)
+    if has_role(db,user,"QA"):
+        # Existing explicitly delegated inspections remain supported; new UI defaults locally.
+        lot.qa_org_id = choose_qa(db,body.qa_org_id or lot.qa_org_id or user.organization_id)
+    else:
+        lot.qa_org_id = choose_qa(db, body.qa_org_id or lot.qa_org_id)
     new = TraceDossierVersion(
         dossier_version_id=uid("dossier-version"),
         dossier_id=dossier.dossier_id,
@@ -703,6 +725,8 @@ def start_inspection(
     assert_version(lot, body.expected_version)
     if lot.status not in {"QA_PENDING", "QA_RETEST_PENDING"}:
         raise HTTPException(409, "Lô không trong hàng đợi kiểm định.")
+    if lot.qa_org_id != user.organization_id:
+        raise HTTPException(403,"Hồ sơ không thuộc đơn vị kiểm định hiện tại.")
     assert_not_blocked(db, lot)
     old = lot.status
     transition(lot, "QA_REVIEWING")

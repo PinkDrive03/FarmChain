@@ -41,7 +41,7 @@ const config: Config = {
         float: "0 18px 50px rgba(15, 41, 25, 0.18)"
       },
       fontFamily: {
-        sans: ["Nunito", "Segoe UI", "Arial", "sans-serif"]
+        sans: ["Inter", "Segoe UI", "Arial", "sans-serif"]
       }
     },
   },

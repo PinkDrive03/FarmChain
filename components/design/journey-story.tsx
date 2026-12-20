@@ -2,82 +2,114 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight, Sparkles } from "lucide-react";
 import { useT } from "@/components/language-provider";
-import { FarmIcon, type FarmIconName } from "./farm-icon";
+import { useFarmMotion } from "@/components/motion-preference";
 
-const chapters: { key: string; icon: FarmIconName; label: string; title: string; body: string; image: string; alt: string; records: string[] }[] = [
+const chapters = [
   {
-    key: "vung-trong", icon: "grow", label: "Vùng trồng",
-    title: "Mọi thứ bắt đầu ở một khu vườn.",
-    body: "Trước khi trở thành một lô hàng, nông sản có một nơi được gieo trồng và chăm sóc. Nông hộ ghi lại mùa vụ, ngày canh tác và những việc đã làm.",
-    image: "orchard", alt: "Vườn xoài và những thùng nông sản vừa thu hoạch",
-    records: ["Vùng trồng", "Mùa vụ", "Nhật ký canh tác"],
+    key: "vung-trong", label: "Vùng trồng", title: "Bắt đầu từ vùng trồng",
+    speech: "Ở khu vườn này, nông hộ ghi lại vùng trồng, mùa vụ và những lần chăm sóc cây.",
+    reply: "Đến khi thu hoạch, mỗi lô có mã riêng để theo dõi tiếp!",
+    image: "orchard", mascot: "farmer", alt: "Mầm Mơ ôm thùng nông sản tại vùng trồng",
   },
   {
-    key: "dong-goi", icon: "pack", label: "Đóng gói",
-    title: "Thu hoạch xong, hành trình tiếp tục.",
-    body: "Nông sản được bàn giao và đưa vào khu đóng gói. Khối lượng tiếp nhận, nguồn nguyên liệu và cách đóng gói được nối về cùng lô hàng.",
-    image: "packhouse", alt: "Nông sản được tiếp nhận và phân loại tại khu đóng gói",
-    records: ["Bàn giao", "Tiếp nhận", "Đóng gói"],
+    key: "dong-goi", label: "Đóng gói", title: "Theo lô đến nơi đóng gói",
+    speech: "Nông sản được cân nhận, phân loại rồi đóng gói thành các lô thành phẩm.",
+    reply: "Tách hay gộp lô, nguồn nguyên liệu vẫn được ghi lại đầy đủ.",
+    image: "packhouse", mascot: "packer", alt: "Mầm Mơ phụ trách tiếp nhận và đóng gói",
   },
   {
-    key: "kiem-dinh", icon: "quality", label: "Kiểm định",
-    title: "Có hồ sơ để kiểm tra.",
-    body: "Bộ phận kiểm định đối chiếu thông tin và ghi nhận kết quả đánh giá. Những điểm cần bổ sung hoặc xử lý vẫn được theo dõi trong hồ sơ.",
-    image: "story-inspection", alt: "Nhân viên kiểm định kiểm tra quả xoài bên phiếu ghi nhận",
-    records: ["Hồ sơ kiểm định", "Kết quả đánh giá", "Chứng nhận"],
+    key: "kiem-dinh", label: "Kiểm định", title: "Đến lượt QA kiểm tra",
+    speech: "QA đối chiếu hồ sơ, ghi kết quả kiểm định và yêu cầu bổ sung khi cần.",
+    reply: "Kết quả do QA ban hành, rồi chuyển về đơn vị đóng gói.",
+    image: "story-inspection", mascot: "qa", alt: "Mầm Mơ cầm kính lúp và phiếu kiểm định",
   },
   {
-    key: "truy-xuat", icon: "trace", label: "Truy xuất",
-    title: "Đến tay bạn, nguồn gốc vẫn ở đây.",
-    body: "Một lần quét mã QR mở lại các chặng đã được ghi nhận. Bạn xem nguồn gốc, kết quả kiểm định và cảnh báo hiện tại ngay trên điện thoại.",
-    image: "story-customer", alt: "Người mua xem hồ sơ nông sản trên điện thoại",
-    records: ["Nguồn gốc", "Hành trình sản phẩm", "Cảnh báo"],
+    key: "truy-xuat", label: "Truy xuất", title: "Quét tem, xem nguồn gốc",
+    speech: "Bạn quét QR hoặc nhập mã lô để xem nguồn gốc, hành trình và kết quả kiểm định.",
+    reply: "Nếu lô bị thu hồi, hồ sơ sẽ hiện cảnh báo để bạn biết.",
+    image: "story-customer", mascot: "buyer", alt: "Mầm Mơ hướng dẫn quét mã QR sản phẩm",
   },
 ];
 
 export function JourneyStory() {
   const t = useT();
+  const reduced = useFarmMotion();
   const [active, setActive] = useState(0);
+  const root = useRef<HTMLElement>(null);
   const sections = useRef<(HTMLLIElement | null)[]>([]);
 
   useEffect(() => {
     let frame = 0;
+    const header = document.querySelector(".marketing-site > header");
     function update() {
       frame = 0;
-      const middle = window.innerHeight * .5;
       let current = 0;
       sections.current.forEach((element, index) => {
-        if (element && element.getBoundingClientRect().top <= middle) current = index;
+        if (element && element.getBoundingClientRect().top <= innerHeight * .55) current = index;
       });
       setActive(current);
     }
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    function resize() {
+      root.current?.style.setProperty("--comic-header-offset", `${(header?.getBoundingClientRect().height ?? 86) + 8}px`);
+      schedule();
+    }
+    function schedule() { if (!frame) frame = requestAnimationFrame(update); }
+    const observer = new ResizeObserver(resize);
+    if (header) observer.observe(header);
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    update();
-    return () => { window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); cancelAnimationFrame(frame); };
+    window.addEventListener("resize", resize);
+    resize();
+    return () => { observer.disconnect(); window.removeEventListener("scroll", schedule); window.removeEventListener("resize", resize); cancelAnimationFrame(frame); };
   }, []);
 
-  return <section id="quy-trinh" className="journey-story" aria-labelledby="journey-heading">
-    <header className="journey-intro"><div><p className="design-eyebrow">{t("TỪ VƯỜN ĐẾN TAY BẠN")}</p><h2 id="journey-heading">{t("Theo chân một lô nông sản.")}</h2></div><p>{t("Cuộn để đi từ khu vườn, qua đóng gói và kiểm định, đến lần quét QR đầu tiên.")}</p></header>
-    <div className="journey-layout">
-      <div className="journey-visual">
-        <nav className="journey-progress" aria-label={t("Các chặng hành trình")}>
-          {chapters.map((chapter, index) => <a key={chapter.key} href={`#hanh-trinh-${chapter.key}`} aria-current={index === active ? "step" : undefined}><span>{String(index + 1).padStart(2, "0")}</span><strong>{t(chapter.label)}</strong></a>)}
-        </nav>
-        <div className="journey-photo-frame">
-          {chapters.map((chapter, index) => <img key={chapter.key} className="journey-photo" data-active={index === active} src={`/images/farmchain/${chapter.image}.webp`} alt={index === active ? t(chapter.alt) : ""} aria-hidden={index !== active} loading={index === 0 ? "eager" : "lazy"}/>)}
-          <span className="journey-photo-counter" aria-hidden="true">{String(active + 1).padStart(2, "0")} <span>/ 04</span></span>
-        </div>
+  useEffect(() => {
+    const story = root.current;
+    if (!story || reduced || typeof IntersectionObserver === "undefined") return;
+    const nodes = Array.from(story.querySelectorAll<HTMLElement>("[data-comic-panel]"));
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        (entry.target as HTMLElement).dataset.comicReveal = "shown";
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: .12 });
+    nodes.forEach(node => {
+      if (node.getBoundingClientRect().top > innerHeight * .9) node.dataset.comicReveal = "pending";
+      observer.observe(node);
+    });
+    return () => { observer.disconnect(); nodes.forEach(node => { delete node.dataset.comicReveal; }); };
+  }, [reduced]);
+
+  return <section ref={root} id="quy-trinh" className="journey-story mammo-story" aria-labelledby="journey-heading">
+    <header className="mammo-welcome" data-comic-panel>
+      <div className="mammo-welcome-art">
+        <span className="mammo-halo" aria-hidden="true"/>
+        <img className="mammo-welcome-character" src="/mascots/comic/welcome.webp" alt={t("Mầm Mơ vẫy tay chào")} width={800} height={800} loading="lazy"/>
+        <span className="mammo-nameplate">{t("Mầm Mơ")}<span>FarmChain</span></span>
       </div>
-      <ol className="journey-chapters">
-        {chapters.map((chapter, index) => <li key={chapter.key} ref={element => { sections.current[index] = element; }} id={`hanh-trinh-${chapter.key}`} data-active={index === active}>
-          <img className="journey-mobile-photo" src={`/images/farmchain/${chapter.image}.webp`} alt={t(chapter.alt)} loading="lazy"/>
-          <div className="journey-chapter-copy"><div className="journey-chapter-label"><FarmIcon name={chapter.icon} size={42}/><span>{String(index + 1).padStart(2, "0")} <span>/</span> {t(chapter.label)}</span></div><h3>{t(chapter.title)}</h3><p>{t(chapter.body)}</p>
-            <dl className="journey-records"><dt>{t("Được ghi nhận")}</dt><dd>{chapter.records.map(record => <span key={record}>{t(record)}</span>)}</dd></dl>
-            {index === chapters.length - 1 && <Link href="/trace" className="journey-try-link">{t("Thử tra cứu sản phẩm")}<ArrowRight size={18}/></Link>}
+      <div className="mammo-welcome-copy mammo-speech">
+        <Sparkles size={28} aria-hidden="true"/>
+        <h2 id="journey-heading">{t("Chào bạn, mình là Mầm Mơ!")}</h2>
+        <p>{t("Mình là trợ lý của FarmChain. Cùng mình theo một lô nông sản, từ khu vườn đến chiếc tem QR nhé!")}</p>
+        <a href="#hanh-trinh-vung-trong" className="mammo-start">{t("Đi cùng Mầm Mơ")}<ArrowDown size={19}/></a>
+      </div>
+    </header>
+
+    <div className="mammo-pages">
+      <nav className="journey-progress mammo-progress" aria-label={t("Các chặng hành trình")}>
+        {chapters.map((chapter, index) => <a key={chapter.key} href={`#hanh-trinh-${chapter.key}`} aria-current={index === active ? "step" : undefined}><span>{String(index + 1).padStart(2, "0")}</span><strong>{t(chapter.label)}</strong></a>)}
+      </nav>
+      <ol className="journey-chapters mammo-chapters">
+        {chapters.map((chapter, index) => <li key={chapter.key} ref={element => { sections.current[index] = element; }} id={`hanh-trinh-${chapter.key}`} data-active={index === active} data-comic-panel>
+          <header className="mammo-chapter-heading"><span className="mammo-episode">{String(index + 1).padStart(2, "0")}</span><h3>{t(chapter.title)}</h3></header>
+          <div className="mammo-scene">
+            <img className="mammo-scene-photo" src={`/images/farmchain/${chapter.image}.webp`} alt="" aria-hidden="true" loading="lazy"/>
+            <span className="mammo-scene-dots" aria-hidden="true"/>
+            <img className="mammo-character" src={`/mascots/comic/${chapter.mascot}.webp`} alt={t(chapter.alt)} width={800} height={800} loading="lazy"/>
+            <div className="mammo-speech mammo-speech--main"><p>{t(chapter.speech)}</p></div>
+            <div className="mammo-speech mammo-speech--reply"><p>{t(chapter.reply)}</p>{index === chapters.length - 1 && <Link href="/trace" className="mammo-trace-link">{t("Tra cứu sản phẩm")}<ArrowRight size={18}/></Link>}</div>
           </div>
         </li>)}
       </ol>

@@ -222,6 +222,8 @@ def seed_database(db: Session) -> None:
         "report:read": "Xem và xuất báo cáo",
         "system:read": "Giám sát tích hợp hệ thống",
     }
+    from .facility import enable_demo_facility
+    enable_demo_facility(db)
     permission_ids: dict[str, str] = {}
     for code, description in permission_definitions.items():
         resource, action = code.split(":", 1)

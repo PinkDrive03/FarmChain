@@ -15,6 +15,8 @@ import {
 import { Field, PagedTable } from "./farmer-ui";
 import { LotEvidence } from "./farmer-evidence";
 
+const activityDataLabels:Record<string,string>={amount:"Lượng sử dụng",unit:"Đơn vị",method:"Phương pháp",product:"Vật tư",area_ha:"Diện tích (ha)",withdrawal_days:"Thời gian cách ly (ngày)",active_ingredient:"Hoạt chất",withdrawal_source:"Căn cứ cách ly",pest:"Sâu bệnh",severity:"Mức độ",action:"Xử lý",quality:"Phân loại"};
+
 type Genealogy = {
   nodes: { id: string; code: string; status: string; kind: string }[];
   edges: { parentId: string; childId: string; quantityKg: number }[];
@@ -42,29 +44,31 @@ export function PackerDetail({
   );
   const [graph, setGraph] = useState<Genealogy | null>(null);
   const [error, setError] = useState("");
+  const [graphError, setGraphError] = useState("");
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const c = new AbortController();
-    Promise.all([
-      initialDetail
+    setError(""); setGraphError(""); setGraph(null);
+    setDetail(initialDetail ?? null);
+    (initialDetail
         ? Promise.resolve(initialDetail)
         : api<WorkflowDetails>(`/api/lots/${lot.id}/workflow-details`, {
             signal: c.signal,
-          }),
-      api<Genealogy>(`/api/lots/${lot.id}/genealogy`, { signal: c.signal }),
-    ])
-      .then(([d, g]) => {
-        setDetail(d);
-        setGraph(g);
-      })
+          }))
+      .then(d => { if (!c.signal.aborted) setDetail(d); })
       .catch((e) => {
         if (!c.signal.aborted) setError(errorText(e));
       });
+    api<Genealogy>(`/api/lots/${lot.id}/genealogy`, { signal: c.signal })
+      .then(g => { if (!c.signal.aborted) setGraph(g); })
+      .catch(e => { if (!c.signal.aborted) setGraphError(errorText(e)); });
     return () => c.abort();
-  }, [lot.id, initialDetail]);
+  }, [lot.id, initialDetail, retry]);
   const issues = data.insights.filter((i) => i.lotId === lot.id);
   return (
     <section
       className="farm-panel packer-detail"
+      data-tour="packer-detail"
       aria-label={uiText(`Hồ sơ lô ${lot.code}`)}
     >
       <div className="farm-row">
@@ -110,8 +114,7 @@ export function PackerDetail({
         </table>
       </div>
       {lot.packaging && (
-        <section className="packer-subsection">
-          <h3>{uiText("Thông tin đóng gói")}</h3>
+        <details className="packer-subsection"><summary>{uiText("Thông tin đóng gói")}</summary>
           <dl className="farm-metrics">
             {[
               [uiText("Quy cách"), lot.packaging.specification],
@@ -133,21 +136,21 @@ export function PackerDetail({
           {lot.packaging.expiry_basis && (
             <p>{uiText("Căn cứ hạn dùng: ")}{lot.packaging.expiry_basis}</p>
           )}
-        </section>
+        </details>
       )}
       {error && (
         <p role="alert" className="farm-message error">
           {uiText(error)}
+          <button type="button" className="farm-button secondary" onClick={() => setRetry(n => n + 1)}>{uiText("Thử lại")}</button>
         </p>
       )}
       {!detail ? (
-        <p role="status">{uiText("Đang tải nhật ký, phiếu nhập và phả hệ…")}</p>
+        !error && <p role="status">{uiText("Đang tải nhật ký, phiếu nhập và phả hệ…")}</p>
       ) : (
         <>
-          <section className="packer-subsection">
-            <h3>{uiText("Nhật ký canh tác liên quan")}</h3>
+          <section className="packer-subsection" data-testid="packer-cultivation-logs" aria-label={uiText("Nhật ký canh tác liên quan")}><h3>{uiText("Nhật ký canh tác liên quan")} · {detail.activities.length}</h3>
             <PagedTable
-              headers={[uiText("Ngày giờ"), uiText("Hoạt động"), uiText("Nội dung"), uiText("Dữ liệu")]}
+              headers={[uiText("Ngày giờ"), uiText("Hoạt động"), uiText("Nội dung"), uiText("Chi tiết thực hiện"), uiText("Ảnh minh chứng")]}
               rows={detail.activities.map((a) => (
                 <tr key={a.id}>
                   <td>{formatDateTime(a.date, uiText.locale)}</td>
@@ -155,18 +158,18 @@ export function PackerDetail({
                   <td>{a.detail}</td>
                   <td>
                     {a.data
-                      ? Object.entries(a.data)
-                          .map(([k, v]) => `${k}: ${v}`)
+                      ? Object.entries(a.data).filter(([k]) => k in activityDataLabels)
+                          .map(([k, v]) => `${uiText(activityDataLabels[k])}: ${typeof v === "number" ? number(v, uiText.locale) : v}`)
                           .join(" · ")
                       : uiText("Hồ sơ trước khi có form chi tiết")}
                   </td>
+                  <td>{(a.files??[]).length?<div className="evidence-gallery">{a.files!.map(file=><a key={file.id} href={API_URL+file.url} target="_blank" rel="noreferrer">{file.mimeType.startsWith("image/")?<img src={API_URL+file.url} alt={uiText("Ảnh minh chứng")} loading="lazy"/>:file.name}</a>)}</div>:"—"}</td>
                 </tr>
               ))}
               empty={uiText("Chưa có nhật ký liên kết. Cần đối chiếu nguồn gốc trước khi tiếp nhận/xử lý.")}
             />
           </section>
-          <section className="packer-subsection">
-            <h3>{uiText("Phiếu tiếp nhận")}</h3>
+          <details className="packer-subsection"><summary>{uiText("Phiếu tiếp nhận")}</summary>
             <PagedTable
               headers={[
                 uiText("Lô"),
@@ -191,9 +194,8 @@ export function PackerDetail({
               ))}
               empty={uiText("Chưa có phiếu tiếp nhận được xác nhận.")}
             />
-          </section>
-          <section className="packer-subsection">
-            <h3>{uiText("Mẻ xử lý & cân bằng khối lượng")}</h3>
+          </details>
+          <details className="packer-subsection"><summary>{uiText("Mẻ xử lý & cân bằng khối lượng")}</summary>
             {detail.transformations.map((t) => (
               <details key={t.id}>
                 <summary>
@@ -216,9 +218,9 @@ export function PackerDetail({
                 />
               </details>
             ))}
-          </section>
-          <section className="packer-subsection">
-            <h3>{uiText("Phả hệ nguồn nguyên liệu → thành phẩm")}</h3>
+          </details>
+          <details className="packer-subsection"><summary>{uiText("Phả hệ nguồn nguyên liệu → thành phẩm")}</summary>
+            {graphError && <p role="alert">{uiText(graphError)} <button type="button" className="farm-button secondary" onClick={() => setRetry(n => n + 1)}>{uiText("Thử lại")}</button></p>}
             
             <PagedTable
               headers={[uiText("Lô nguồn"), uiText("Lô đầu ra"), uiText("Khối lượng phân bổ")]}
@@ -239,9 +241,8 @@ export function PackerDetail({
               }
               empty={uiText("Lô chưa có quan hệ tách/gộp đã xác nhận.")}
             />
-          </section>
-          <section className="packer-subsection">
-            <h3>{uiText("Điều chỉnh tồn kho")}</h3>
+          </details>
+          <details className="packer-subsection"><summary>{uiText("Điều chỉnh tồn kho")}</summary>
             <PagedTable
               headers={[
                 uiText("Thời gian"),
@@ -269,9 +270,8 @@ export function PackerDetail({
               ))}
               empty={uiText("Chưa có điều chỉnh tồn kho.")}
             />
-          </section>
-          <section className="packer-subsection">
-            <h3>{uiText("Yêu cầu bổ sung từ QA")}</h3>
+          </details>
+          <details className="packer-subsection"><summary>{uiText("Yêu cầu bổ sung từ QA")}</summary>
             {detail.supplements.length ? (
               detail.supplements.map((r) => (
                 <div className="farm-message" key={r.request_id}>
@@ -299,9 +299,8 @@ export function PackerDetail({
               >
                 {uiText("Gửi lại QA sau bổ sung ")}</Link>
             )}
-          </section>
-          <section className="packer-subsection">
-            <h3>{uiText("Kết quả và phiên bản hồ sơ QA")}</h3>
+          </details>
+          <details className="packer-subsection" data-tour="packer-qa-results"><summary>{uiText("Kết quả và phiên bản hồ sơ QA")}</summary>
             <PagedTable
               headers={[
                 uiText("Ngày giờ"),
@@ -376,9 +375,8 @@ export function PackerDetail({
                 ))}
               </details>
             ))}
-          </section>
-          <section className="packer-subsection">
-            <h3>{uiText("Bằng chứng Blockchain")}</h3>
+          </details>
+          <details className="packer-subsection"><summary>{uiText("Bằng chứng Blockchain")}</summary>
             
             <PagedTable
               headers={[
@@ -399,7 +397,7 @@ export function PackerDetail({
               ))}
               empty={uiText("Chưa có sự kiện được xếp vào outbox.")}
             />
-          </section>
+          </details>
         </>
       )}
       <LotEvidence
@@ -466,12 +464,14 @@ function SupplementReply({
 
 export function QrLabel({
   lot,
+  canIssue=true,
   onError,
   onReload,
 }: {
   lot: PackerLot;
   onError: (s: string) => void;
   onReload: () => Promise<void>;
+  canIssue?:boolean;
 }) {
   const uiText = useT();
   const [busy, setBusy] = useState(false);
@@ -510,7 +510,7 @@ export function QrLabel({
     }
   }
   return (
-    <section className="farm-panel">
+    <section className="farm-panel" id="lot-qr" data-tour="packer-qr">
       <h2>{uiText("Nhãn QR · ")}{lot.code}</h2>
       {lot.qr ? (
         <>
@@ -550,8 +550,8 @@ export function QrLabel({
           </div>
         </>
       ) : (
-        <button className="farm-button" disabled={busy} onClick={issue}>
-          {busy ? uiText("Đang xử lý…") : uiText("Phát hành QR cho lô đã đạt")}
+        <button className="farm-button" disabled={busy||!canIssue} onClick={issue}>
+          {busy ? uiText("Đang xử lý…") : uiText(lot.packingReleaseEligible ? "Phát hành QR và mở xuất kho" : "Phát hành QR cho lô đã đạt")}
         </button>
       )}
     </section>

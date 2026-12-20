@@ -12,6 +12,7 @@ export const activityLabels: Record<string, string> = {
   OTHER: "Hoạt động khác",
 };
 export const stateLabels: Record<string, string> = {
+  CULTIVATING:"Chờ bàn giao",
   PLANNED: "Dự kiến",
   ACTIVE: "Đang hoạt động",
   COMPLETED: "Hoàn tất",
@@ -49,7 +50,7 @@ export type FarmActivity = {
   occurredAt: string;
   data: Record<string, string | number>;
   locked: boolean;
-  files: { id: string; name: string; url: string }[];
+  files: { id: string; name: string; url: string; mimeType?: string }[];
 };
 export type FarmTask = {
   id: string;

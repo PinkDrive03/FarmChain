@@ -21,7 +21,7 @@ TRANSITIONS = {
     "CULTIVATING": {"HANDOVER_PENDING", "QUARANTINED", "RECALLED"},
     "HANDOVER_PENDING": {"RECEIVED", "CULTIVATING", "QUARANTINED", "RECALLED"},
     "RECEIVED": {"QA_PENDING", "CONSUMED", "QUARANTINED", "RECALLED"},
-    "PACKAGED": {"QA_PENDING", "QUARANTINED", "RECALLED"},
+    "PACKAGED": {"QA_PENDING", "APPROVED", "QUARANTINED", "RECALLED"},
     "QA_PENDING": {
         "QA_RETEST_PENDING",
         "QA_REVIEWING",
@@ -140,19 +140,10 @@ def notify_lot(db, lot, event_type, message):
 
 
 def choose_qa(db, organization_id=None):
-    query = (
-        db.query(Organization)
-        .join(UserAccount, UserAccount.organization_id == Organization.organization_id)
-        .join(Role, Role.role_id == UserAccount.role_id)
-        .filter(
-            Role.role_code == "QA",
-            Organization.status == "ACTIVE",
-            UserAccount.status == "ACTIVE",
-        )
-    )
-    if organization_id:
-        query = query.filter(Organization.organization_id == organization_id)
-    options = query.distinct().all()
+    from .api_common import has_role
+    options = [o for o in db.query(Organization).filter_by(status="ACTIVE")
+        if (not organization_id or o.organization_id == organization_id)
+        and any(has_role(db,u,"QA") for u in db.query(UserAccount).filter_by(organization_id=o.organization_id,status="ACTIVE"))]
     if len(options) != 1:
-        raise HTTPException(422, "Cần chỉ định chính xác tổ chức QA tiếp nhận hồ sơ.")
+        raise HTTPException(422,"Cần chỉ định tổ chức có người được cấp quyền kiểm định.")
     return options[0].organization_id

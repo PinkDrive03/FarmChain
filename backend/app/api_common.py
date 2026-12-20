@@ -29,6 +29,7 @@ from .models import (
     RolePermission,
     SupplyChainEvent,
     UserAccount,
+    UserRoleAssignment,
 )
 from .settings import settings
 from .http_security import request_fingerprint
@@ -36,8 +37,8 @@ from .http_security import request_fingerprint
 
 ROLE_LABELS = {
     "FARMER": "Nông dân / Nông hộ",
-    "PACKER": "Cơ sở thu mua / Đóng gói",
-    "QA": "Nhân viên kiểm soát chất lượng",
+    "PACKER": "Cơ sở thu mua & đóng gói",
+    "QA": "Cơ sở thu mua & đóng gói",
     "ADMIN": "Quản trị viên",
     "CUSTOMER": "Khách hàng / Người tiêu dùng",
 }
@@ -48,7 +49,7 @@ STATUS_LABELS = {
     "QA_SUPPLEMENT": "Yêu cầu bổ sung",
     "QA_RETEST_PENDING": "Chờ tái kiểm định",
     "CANCELLED": "Đã hủy bàn giao",
-    "CULTIVATING": "Đang canh tác",
+    "CULTIVATING": "Chờ bàn giao",
     "HANDOVER_PENDING": "Chờ tiếp nhận",
     "RECEIVED": "Đã tiếp nhận",
     "QA_PENDING": "Chờ QA kiểm duyệt",
@@ -90,15 +91,34 @@ def role_code(db: Session, user: UserAccount) -> str:
     return role_for(db, user).role_code
 
 
+def roles_for(db: Session, user: UserAccount) -> set[str]:
+    primary = role_for(db, user)
+    codes = {primary.role_code} if primary.status == "ACTIVE" else set()
+    # Extra grants never cross the account's current organization, or elevate to Admin.
+    if primary.role_code in {"PACKER", "QA"}:
+        codes.update(code for (code,) in db.query(Role.role_code)
+            .join(UserRoleAssignment, UserRoleAssignment.role_id == Role.role_id)
+            .filter(UserRoleAssignment.user_id == user.user_id,
+                    UserRoleAssignment.organization_id == user.organization_id,
+                    UserRoleAssignment.status == "ACTIVE", Role.status == "ACTIVE",
+                    Role.role_code.in_(["PACKER", "QA"])).all())
+    return codes
+
+
+def has_role(db: Session, user: UserAccount, code: str) -> bool:
+    return code in roles_for(db, user)
+
+
 def capabilities_for(db: Session, user: UserAccount) -> list[str]:
     rows = (
         db.query(Permission.resource_code, Permission.action_code)
         .join(RolePermission, RolePermission.permission_id == Permission.permission_id)
-        .filter(RolePermission.role_id == user.role_id)
+        .join(Role, Role.role_id == RolePermission.role_id)
+        .filter(Role.role_code.in_(roles_for(db, user)), Role.status == "ACTIVE")
         .order_by(Permission.resource_code, Permission.action_code)
         .all()
     )
-    return [f"{resource}:{action}" for resource, action in rows]
+    return sorted({f"{resource}:{action}" for resource, action in rows})
 
 
 def api_user(
@@ -114,6 +134,9 @@ def api_user(
         "roleLabel": ROLE_LABELS.get(role.role_code, role.role_name),
         "avatar": "",
         "organization": org.name,
+        "organizationId": user.organization_id,
+        "roles": sorted(roles_for(db, user)),
+        "workspaceRole": "PACKER" if role.role_code in {"PACKER", "QA"} else role.role_code,
     }
     if demo_password is not None:
         result["demoPassword"] = demo_password
@@ -165,7 +188,7 @@ def require_roles(*allowed: str):
         db: Annotated[Session, Depends(get_db)],
         user: Annotated[UserAccount, Depends(current_user)],
     ) -> UserAccount:
-        if role_code(db, user) not in allowed:
+        if not roles_for(db, user).intersection(allowed):
             raise HTTPException(403, "Bạn không có quyền thực hiện thao tác này.")
         return user
 
@@ -283,7 +306,7 @@ def scoped_lots(db: Session, user: UserAccount):
         query = query.join(
             PlantingArea, PlantingArea.area_id == HarvestLot.area_id
         ).filter(PlantingArea.organization_id == user.organization_id)
-    elif role == "PACKER":
+    elif roles_for(db, user).intersection({"PACKER", "QA"}):
         from sqlalchemy import or_
 
         pending = db.query(LotHandover.lot_id).filter(
@@ -292,14 +315,14 @@ def scoped_lots(db: Session, user: UserAccount):
                 LotHandover.status == "PENDING", LotHandover.source_lot_id.is_not(None)
             ),
         )
-        query = query.filter(
-            or_(
-                HarvestLot.custodian_org_id == user.organization_id,
-                HarvestLot.lot_id.in_(pending),
-            )
-        )
-    elif role == "QA":
-        query = query.filter(HarvestLot.qa_org_id == user.organization_id)
+        grants = roles_for(db, user)
+        scopes = []
+        if "PACKER" in grants:
+            scopes.extend([HarvestLot.custodian_org_id == user.organization_id,
+                           HarvestLot.lot_id.in_(pending)])
+        if "QA" in grants:
+            scopes.append(HarvestLot.qa_org_id == user.organization_id)
+        query = query.filter(or_(*scopes))
     elif role == "CUSTOMER":
         from .models import QRCode
 
@@ -365,6 +388,7 @@ def serialize_area(db: Session, area: PlantingArea, user: UserAccount) -> dict:
         "organization": organization.name if organization else "Không xác định",
         "canEdit": role == "ADMIN"
         or (role == "FARMER" and area.organization_id == user.organization_id),
+        "showOnCultivationMap": not seasons or any(s.status in {"ACTIVE","PLANNED"} for s in seasons),
         "seasons": [
             {
                 "id": season.season_id,
@@ -378,20 +402,19 @@ def serialize_area(db: Session, area: PlantingArea, user: UserAccount) -> dict:
     }
 
 
-def get_scoped_lot(db: Session, user: UserAccount, lot_id: str) -> HarvestLot:
+def get_scoped_lot(db: Session, user: UserAccount, lot_id: str, *, lock: bool = True) -> HarvestLot:
     lot = db.get(HarvestLot, lot_id)
     if not lot:
         raise HTTPException(404, "Không tìm thấy lô nông sản.")
     allowed = scoped_lots(db, user).filter(HarvestLot.lot_id == lot_id).first()
     if not allowed:
         raise HTTPException(403, "Bạn không có quyền truy cập lô này.")
-    return (
+    query = (
         db.query(HarvestLot)
         .filter_by(lot_id=lot_id)
         .populate_existing()
-        .with_for_update()
-        .one()
     )
+    return (query.with_for_update() if lock else query).one()
 
 
 def receipt_for(db: Session, lot_id: str) -> LotReceipt | None:
@@ -424,6 +447,7 @@ def serialize_lot(db: Session, lot: HarvestLot) -> dict:
         "code": lot.lot_code,
         "name": f"{crop_name} · {lot.lot_code}",
         "crop": crop_name,
+        "cropTypeId": crop.crop_type_id if crop else None,
         "area": area.area_name if area else "Không xác định",
         "quantityKg": as_number(lot.harvest_quantity),
         "availableKg": as_number(lot.available_kg),

@@ -2,6 +2,8 @@
 import { useT } from "@/components/language-provider";
 import { useCallback, useEffect, useState } from "react";
 import { api, API_URL } from "@/lib/api";
+import { uploadEvidence } from "@/lib/evidence";
+import { EvidencePicker } from "./evidence-picker";
 
 export function EvidenceUpload({
   path,
@@ -15,59 +17,26 @@ export function EvidenceUpload({
   const uiText = useT();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
-  async function upload(file: File) {
-    setBusy(true);
-    setStatus("");
-    const body = new FormData();
-    body.append("file", file);
-    if (lot) {
-      body.append("document_type", "HARVEST_EVIDENCE");
-      body.append("is_public", "false");
+  const [files, setFiles] = useState<File[]>([]);
+  const [isPublic, setPublic] = useState(true);
+  const [preparing, setPreparing] = useState(false);
+  async function upload() {
+    setBusy(true);setStatus("");
+    const failed:File[]=[];
+    let message="";
+    for(const file of files){
+      try{await uploadEvidence(path,file,isPublic,lot);}
+      catch(error){failed.push(file);message=error instanceof Error?error.message:"Không lưu được ảnh. Vui lòng thử lại.";}
     }
-    try {
-      const response = await fetch(API_URL + path, {
-        method: "POST",
-        credentials: "include",
-        body,
-      });
-      if (!response.ok) {
-        const result = await response.json();
-        throw new Error(result.detail ?? "Không tải được ảnh.");
-      }
-      setStatus("Đã lưu ảnh minh chứng.");
-      onSaved();
-    } catch (e) {
-      setStatus(
-        e instanceof Error
-          ? e.message
-          : "Tải ảnh chưa thành công; có thể thử lại.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setFiles(failed);setBusy(false);
+    setStatus(failed.length?message:"Đã lưu ảnh minh chứng.");
+    onSaved();
   }
-  return (
-    <div>
-      <label className="farm-note">
-        {busy ? uiText("Đang tải ảnh…") : uiText("Bổ sung ảnh minh chứng")}
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          disabled={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void upload(file);
-          }}
-        />
-      </label>
-      {status && (
-        <p role="status" className="farm-note">
-          {status}
-        </p>
-      )}
-    </div>
-  );
+  return <div>
+    <EvidencePicker files={files} onChange={setFiles} disabled={busy} isPublic={isPublic} onPublicChange={setPublic} onProcessingChange={setPreparing}/>
+    {!!files.length&&<button type="button" className="farm-button" disabled={busy||preparing} onClick={()=>void upload()}>{uiText(busy?"Đang tải ảnh…":"Lưu ảnh")}</button>}
+    {status&&<p role="status" className="farm-note">{uiText(status)}</p>}
+  </div>;
 }
 
 export function LotEvidence({
@@ -78,11 +47,11 @@ export function LotEvidence({
   readOnly?: boolean;
 }) {
   const uiText = useT();
-  const [files, setFiles] = useState<{ id: string; name: string }[]>([]);
+  const [files, setFiles] = useState<{ id: string; name: string; mimeType?:string }[]>([]);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
-      const result = await api<{ items: { id: string; name: string }[] }>(
+      const result = await api<{ items: { id: string; name: string; mimeType?:string }[] }>(
         `/api/lots/${lotId}/files`,
       );
       setFiles(result.items);
@@ -107,6 +76,7 @@ export function LotEvidence({
               target="_blank"
               rel="noreferrer"
             >
+              {f.mimeType?.startsWith("image/")&&<img className="evidence-saved-image" src={`${API_URL}/api/lots/${lotId}/files/${f.id}`} alt={uiText("Ảnh minh chứng")} loading="lazy"/>}
               {f.name}
             </a>
           </li>

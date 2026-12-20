@@ -168,6 +168,7 @@ class CreateLotBody(BaseModel):
     initial_quality: str | None = Field(default=None, max_length=255)
     harvest_notes: str | None = Field(default=None, max_length=2000)
     record_harvest: bool = False
+    complete_season: bool = False
 
 
 class VersionBody(BaseModel):
@@ -557,12 +558,14 @@ def create_lot(
         db.query(CropSeason)
         .filter_by(area_id=area.area_id, status="ACTIVE")
         .order_by(CropSeason.start_date.desc())
+        .with_for_update()
         .first()
     )
     if body.season_id:
         season = (
             db.query(CropSeason)
             .filter_by(season_id=body.season_id, area_id=area.area_id, status="ACTIVE")
+            .with_for_update()
             .first()
         )
     if not season:
@@ -576,6 +579,11 @@ def create_lot(
             422, "Ngày thu hoạch phải thuộc mùa vụ và không ở tương lai."
         )
     uom = db.query(UnitOfMeasure).filter_by(uom_code="kg").first()
+    if body.complete_season and (
+        db.query(CultivationLog).filter(CultivationLog.season_id==season.season_id,CultivationLog.log_date>body.harvest_date).first()
+        or db.query(HarvestLot).filter(HarvestLot.season_id==season.season_id,HarvestLot.harvest_date>body.harvest_date).first()
+    ):
+        raise HTTPException(422,"Ngày thu hoạch cuối phải từ ngày nhật ký và thu hoạch gần nhất.")
     now = utcnow()
     lot = HarvestLot(
         lot_id=uid("lot"),
@@ -664,6 +672,15 @@ def create_lot(
         f"Thu hoạch {body.quantity_kg:g} kg; {body.name}",
     )
     audit(db, user, "LOT_CREATED", "HARVEST_LOT", lot.lot_id, body.name)
+    if body.complete_season:
+        before=season_json(db,season)
+        season.status="COMPLETED"
+        season.end_date=body.harvest_date
+        season.record_version+=1
+        for task in db.query(FarmingTask).filter_by(season_id=season.season_id,status="PLANNED"):
+            task.status="CANCELLED";task.updated_at=now;task.record_version+=1
+        enqueue_registry(db,user,area.area_id,season.season_id,"SEASON_COMPLETED",season_json(db,season))
+        audit(db,user,"SEASON_COMPLETED","CROP_SEASON",season.season_id,"Hoàn tất sau đợt thu hoạch cuối",old_value=before,new_value=season_json(db,season))
     result = {"lot": serialize_lot(db, lot)}
     save_idempotent(db, user, "LOT_CREATE", idempotency_key, lot.lot_id, result)
     db.commit()
@@ -781,6 +798,9 @@ def receive_lot(
             422,
             "Ngày giờ tiếp nhận phải có múi giờ, từ ngày thu hoạch và không ở tương lai.",
         )
+    # Existing MySQL receipt columns have second precision. Truncate explicitly so
+    # MySQL never rounds a freshly received lot into the next (future) second.
+    received_at=received_at.replace(microsecond=0)
     difference = lot.harvest_quantity - body.received_kg
     if difference and body.difference_disposition != "UNEXPLAINED" and not body.reason:
         raise HTTPException(
@@ -866,6 +886,8 @@ def receive_lot(
     audit(
         db, user, "LOT_RECEIVED", "HARVEST_LOT", lot.lot_id, f"{body.received_kg:g} kg"
     )
+    from .facility import ensure_input_inspection
+    ensure_input_inspection(db, lot, user)
     db.flush()
     result = {"lot": serialize_lot(db, lot)}
     save_idempotent(db, user, "LOT_RECEIVE", idempotency_key, lot.lot_id, result)
@@ -889,6 +911,8 @@ def package_lot(
     receipt = receipt_for(db, lot.lot_id)
     if lot.status != "RECEIVED" or (not receipt and lot.kind != "DERIVED"):
         raise HTTPException(409, "Lô phải được tiếp nhận trước khi đóng gói.")
+    from .facility import assert_input_approved
+    assert_input_approved(db, lot)
     from .packer import assert_not_blocked
 
     assert_not_blocked(db, lot)
@@ -939,22 +963,20 @@ def package_lot(
                 measured_at=now,
             )
         )
-    dossier = TraceDossier(
-        dossier_id=uid("dossier"),
-        lot_id=lot.lot_id,
-        created_by_user_id=user.user_id,
-        status="PENDING_REVIEW",
-        created_at=now,
-    )
-    db.add(dossier)
-    db.flush()
+    dossier = db.query(TraceDossier).filter_by(lot_id=lot.lot_id).first()
+    if not dossier:
+        dossier = TraceDossier(dossier_id=uid("dossier"),lot_id=lot.lot_id,
+            created_by_user_id=user.user_id,status="PENDING_REVIEW",created_at=now)
+        db.add(dossier);db.flush()
+    dossier.status = "PENDING_REVIEW"
+    previous_version = db.query(TraceDossierVersion).filter_by(dossier_id=dossier.dossier_id).order_by(TraceDossierVersion.version_no.desc()).first()
     db.add(
         TraceDossierVersion(
             dossier_version_id=uid("dossier-version"),
             dossier_id=dossier.dossier_id,
             draft_id=None,
             edited_by_user_id=user.user_id,
-            version_no=1,
+            version_no=previous_version.version_no+1 if previous_version else 1,
             content_json={
                 "lotId": lot.lot_id,
                 "packagedKg": float(body.packaged_kg),
@@ -966,7 +988,7 @@ def package_lot(
     )
     old = lot.status
     transition(lot, "QA_PENDING")
-    lot.qa_org_id = choose_qa(db, body.qa_org_id)
+    lot.qa_org_id = choose_qa(db, body.qa_org_id or lot.qa_org_id)
     lot.available_kg = Decimal(str(body.packaged_kg))
     add_history(db, lot, user, old, lot.status, "Hoàn tất đóng gói và gửi QA")
     add_event(
@@ -990,7 +1012,6 @@ def issue_local_qr(
     lot: HarvestLot,
     review: QAReview,
 ) -> QRCode:
-    config = db.query(GS1Config).filter_by(status="ACTIVE").first()
     area = db.get(PlantingArea, lot.area_id)
     product = (
         db.query(GS1Product)
@@ -999,8 +1020,12 @@ def issue_local_qr(
         if area
         else None
     )
-    if not config or not product:
-        raise HTTPException(422, "Chưa cấu hình sản phẩm và URL truy xuất.")
+    if not area:
+        raise HTTPException(422, "Lô thiếu vùng trồng nguồn gốc. Cần kiểm tra hồ sơ trước khi phát hành QR.")
+    if not product and db.query(GS1Product).filter_by(crop_type_id=area.crop_type_id).first():
+        raise HTTPException(409,"Danh mục sản phẩm đã ngừng phát hành QR.")
+    from .qr_config import ensure_qr_config
+    config, public_base = ensure_qr_config(db, db.get(UserAccount, review.reviewed_by_user_id))
     deployment_id = "deployment-unconfigured"
     if not db.get(SmartContract, "contract-evidence"):
         db.add(
@@ -1064,11 +1089,11 @@ def issue_local_qr(
     qr = QRCode(
         qr_id=uid("qr"),
         lot_id=lot.lot_id,
-        product_id=product.product_id,
+        product_id=product.product_id if product else None,
         config_id=config.config_id,
         evidence_id=evidence.evidence_id,
         batch_code=lot.lot_code,
-        canonical_uri=f"{settings.public_base_url}/trace/{lot.lot_code}",
+        canonical_uri=f"{public_base}/trace/{lot.lot_code}",
         status="ACTIVE_UNANCHORED",
         issued_at=utcnow(),
     )
@@ -1091,6 +1116,8 @@ def qa_review(
     assert_version(lot, body.expected_version)
     if lot.status not in {"QA_PENDING", "QA_REVIEWING", "QA_RETEST_PENDING"}:
         raise HTTPException(409, "Chỉ hồ sơ đang chờ QA mới được đánh giá.")
+    if lot.qa_org_id != user.organization_id:
+        raise HTTPException(403,"Hồ sơ không được giao kiểm định cho cơ sở hiện tại.")
     from .packer import assert_not_blocked
 
     assert_not_blocked(db, lot)

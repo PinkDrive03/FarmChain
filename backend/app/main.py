@@ -8,10 +8,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
-from .api_auth import router as auth_router
+from .api_auth import router as auth_router, warm_demo_password_checks
 from .api_business import router as business_router
 from .api_public_admin import router as public_admin_router
-from .database import migrate_database, engine
+from .database import migrate_database, engine, SessionLocal
 from sqlalchemy import text
 from .settings import settings
 from .api_supply import router as supply_router
@@ -53,6 +53,9 @@ async def lifespan(_: FastAPI):
                 )
     if settings.auto_migrate:
         migrate_database()
+    if settings.demo_login_enabled:
+        with SessionLocal() as db:
+            warm_demo_password_checks(db)
     yield
 
 

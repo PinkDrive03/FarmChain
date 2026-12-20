@@ -2,24 +2,8 @@
 import { useT } from "@/components/language-provider";
 import Link from "next/link";
 import { FarmIcon } from "@/components/design/farm-icon";
-import { Children, cloneElement, isValidElement, useState, type ReactNode } from "react";
-import { stateLabels, seasonHref, type Insight } from "@/lib/farmer";
-export function Insights({ items }: { items: Insight[] }) {
-  const uiText = useT();
-  return items.length ? (
-    <ul className="farm-insights">
-      {items.map((i) => (
-        <li key={i.id}>
-          <span className="farm-badge">{uiText("Quy tắc")}</span>{" "}
-          <Link href={seasonHref(i.seasonId)}>{uiText(i.message)}</Link>
-          <small>{uiText("Căn cứ: ")}{i.evidence.join(", ")}</small>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className="farm-note">{uiText("Không có cảnh báo.")}</p>
-  );
-}
+import { Children, cloneElement, isValidElement, useId, useState, type ReactNode } from "react";
+import { stateLabels } from "@/lib/farmer";
 export function Field({
   label,
   children,
@@ -28,12 +12,8 @@ export function Field({
   children: ReactNode;
 }) {
   const uiText = useT();
-  return (
-    <label className="farm-field">
-      <span>{uiText(label)}</span>
-      {children}
-    </label>
-  );
+  const id = useId();
+  return <label className="farm-field"><span id={id}>{uiText(label)}</span>{isValidElement<{ "aria-labelledby"?: string }>(children) ? cloneElement(children, { "aria-labelledby": id }) : children}</label>;
 }
 export function Empty({ children }: { children: ReactNode }) {
   const uiText=useT(); return <div className="farm-empty"><FarmIcon name="pack" size={42}/><div>{uiText(children)}</div></div>;

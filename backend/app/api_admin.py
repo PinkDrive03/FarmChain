@@ -9,6 +9,7 @@ from .models import (
     Organization,
     Role,
     UserAccount,
+    UserRoleAssignment,
     AuthSession,
     ChainOutbox,
     PublicFieldRule,
@@ -40,6 +41,43 @@ class UserBody(BaseModel):
 
 class RoleBody(BaseModel):
     role: Literal["FARMER", "PACKER", "QA", "ADMIN", "CUSTOMER"]
+
+
+class FacilityRolesBody(BaseModel):
+    extra_roles: list[Literal["PACKER", "QA"]] = Field(max_length=2)
+    expected_organization_id: str
+    reason: str = Field(min_length=10, max_length=2000)
+
+
+@router.put("/api/admin/users/{user_id}/facility-roles")
+def facility_roles(user_id: str, body: FacilityRolesBody, db: DB, admin: Admin):
+    from .api_common import role_code, roles_for
+    user = db.query(UserAccount).filter_by(user_id=user_id).with_for_update().first()
+    if not user or role_code(db,user) not in {"PACKER","QA"}:
+        raise HTTPException(422,"Chỉ gán quyền cơ sở cho tài khoản Packer hoặc QA.")
+    if user.organization_id != body.expected_organization_id:
+        raise HTTPException(409,"Tổ chức đã thay đổi; hãy tải lại trước khi phân quyền.")
+    wanted = set(body.extra_roles) - {role_code(db,user)}
+    before = sorted(roles_for(db,user))
+    roles = db.query(Role).filter(Role.role_code.in_(["PACKER","QA"]),Role.status=="ACTIVE").all()
+    if wanted - {r.role_code for r in roles}:
+        raise HTTPException(422,"Nhóm quyền đã ngừng hoạt động.")
+    for role in roles:
+        row = db.get(UserRoleAssignment,(user.user_id,role.role_id,user.organization_id))
+        if not row and role.role_code in wanted:
+            row=UserRoleAssignment(user_id=user.user_id,role_id=role.role_id,
+                organization_id=user.organization_id,granted_by=admin.user_id,
+                status="ACTIVE",created_at=utcnow(),updated_at=utcnow())
+            db.add(row)
+        elif row:
+            row.status="ACTIVE" if role.role_code in wanted else "REVOKED"
+            row.updated_at=utcnow()
+    db.flush()
+    db.query(AuthSession).filter_by(user_id=user_id).delete(synchronize_session=False)
+    audit(db,admin,"FACILITY_ROLES_CHANGED","USER_ACCOUNT",user_id,body.reason,
+          old_value={"roles":before},new_value={"roles":sorted(roles_for(db,user)),"organizationId":user.organization_id})
+    db.commit()
+    return {"user":api_user(db,user)}
 
 
 class PublicRuleBody(BaseModel):
@@ -124,6 +162,8 @@ def update_role(user_id: str, body: RoleBody, db: DB, admin: Admin):
     if not role:
         raise HTTPException(422, "Vai trò không hợp lệ.")
     user.role_id = role.role_id
+    for grant in db.query(UserRoleAssignment).filter_by(user_id=user_id,status="ACTIVE"):
+        grant.status="REVOKED";grant.updated_at=utcnow()
     db.query(AuthSession).filter_by(user_id=user_id).delete(synchronize_session=False)
     audit(db, admin, "ROLE_CHANGED", "USER_ACCOUNT", user_id, body.role)
     db.commit()

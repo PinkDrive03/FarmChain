@@ -10,6 +10,7 @@ from .database import get_db, utcnow, SCHEMA_TABLES
 from .api_common import (
     require_roles,
     role_code,
+    has_role,
     scoped_lots,
     get_scoped_lot,
     assert_version,
@@ -65,11 +66,13 @@ from .quality import (
 from .workflow import transition, descendants
 from .packer import origin_lots, assert_not_blocked
 from .api_packer import lot_projection, details as workflow_details
+from .facility import raw_case_valid, ensure_input_inspection
 
 router = APIRouter(tags=["Quality management"])
 DB = Annotated[Session, Depends(get_db)]
 QA = Annotated[object, Depends(require_roles("QA"))]
 Staff = Annotated[object, Depends(require_roles("QA", "ADMIN"))]
+Reader = Annotated[object, Depends(require_roles("PACKER", "QA", "ADMIN"))]
 Key = Annotated[str | None, Header(alias="Idempotency-Key")]
 
 
@@ -77,6 +80,29 @@ class QualityBody(BaseModel):
     model_config = ConfigDict(
         extra="forbid", str_strip_whitespace=True, allow_inf_nan=False
     )
+
+
+class InputRequestBody(VersionBody):
+    reason: str = Field(min_length=5,max_length=1000)
+
+
+@router.post("/api/qa/lots/{lot_id}/input-inspection",status_code=201)
+def request_input(lot_id:str,body:InputRequestBody,db:DB,
+                  user:Annotated[object,Depends(require_roles("PACKER","QA"))],idempotency_key:Key=None):
+    cached=idempotent_result(db,user,"INPUT_QA_REQUEST",idempotency_key)
+    if cached:return cached
+    lot=get_scoped_lot(db,user,lot_id)
+    assert_version(lot,body.expected_version)
+    existing=db.query(QAInspection).filter_by(lot_id=lot_id,stage="INPUT").first()
+    case=ensure_input_inspection(db,lot,user)
+    if not existing:
+        lot.record_version+=1;lot.updated_at=utcnow()
+        audit(db,user,"INPUT_QA_REQUESTED","QA_INSPECTION",case.inspection_id,body.reason)
+        add_event(db,lot,user,"INPUT_QA_REQUESTED","",body.reason,facts={"inspectionId":case.inspection_id})
+    result={"request":case_json(db,lot,case)}
+    save_idempotent(db,user,"INPUT_QA_REQUEST",idempotency_key,case.inspection_id,result)
+    db.commit()
+    return result
 
 
 def case_json(db, lot, case=None):
@@ -89,6 +115,7 @@ def case_json(db, lot, case=None):
     )
     return {
         "id": case.inspection_id if case else version.dossier_version_id,
+        "stage": case.stage if case else "FINISHED",
         "lot": lot_projection(db, lot),
         "version": case.record_version if case else 0,
         "dossierVersionId": case.dossier_version_id
@@ -123,7 +150,7 @@ def trace_lot(db, user, lot_id):
 
 
 @router.get("/api/qa/workspace")
-def workspace(db: DB, user: Staff):
+def workspace(db: DB, user: Reader):
     lots = scoped_lots(db, user).all()
     ids = [l.lot_id for l in lots]
     cases = (
@@ -133,7 +160,14 @@ def workspace(db: DB, user: Staff):
         .all()
     )
     requests = []
+    for case in cases:
+        if case.stage == "INPUT" and case.status in {"QUEUED", "DRAFT"} and (role_code(db,user)=="ADMIN" or case.qa_org_id==user.organization_id):
+            lot = next((l for l in lots if l.lot_id == case.lot_id), None)
+            if lot and raw_case_valid(case, lot):
+                requests.append(case_json(db, lot, case))
     for lot in lots:
+        if role_code(db,user)!="ADMIN" and lot.qa_org_id != user.organization_id:
+            continue
         if lot.status in QUEUE_STATES | {"QA_SUPPLEMENT", "QUARANTINED"}:
             try:
                 _, v = latest_version(db, lot)
@@ -148,11 +182,7 @@ def workspace(db: DB, user: Staff):
                 requests.append(case_json(db, lot, case))
             except HTTPException:
                 continue
-    users = (
-        db.query(UserAccount)
-        .join(Role)
-        .filter(Role.role_code == "QA", UserAccount.status == "ACTIVE")
-    )
+    users = db.query(UserAccount).filter(UserAccount.status == "ACTIVE")
     checks = db.query(QAChecklist)
     org_users = db.query(UserAccount.user_id)
     if role_code(db, user) != "ADMIN":
@@ -190,7 +220,7 @@ def workspace(db: DB, user: Staff):
         "lots": [lot_projection(db, l) for l in lots],
         "inspectors": [
             {"id": u.user_id, "name": u.full_name, "organizationId": u.organization_id}
-            for u in users
+            for u in users if has_role(db, u, "QA")
         ],
         "checklists": [
             checklist_json(db, c)
@@ -237,7 +267,7 @@ def workspace(db: DB, user: Staff):
 
 
 @router.get("/api/qa/lots/{lot_id}/dossier")
-def dossier(lot_id: str, db: DB, user: Staff):
+def dossier(lot_id: str, db: DB, user: Reader):
     lot = get_scoped_lot(db, user, lot_id)
     data = workflow_details(lot_id, db, user)
     roots = origin_lots(db, lot)
@@ -279,14 +309,14 @@ def dossier(lot_id: str, db: DB, user: Staff):
             for l in roots
             if l.kind == "HARVEST"
         ],
-        "cases": [case_json(db, lot, c) for c in cases],
+        "cases": [case_json(db, lot, c) for c in cases if role_code(db,user)=="ADMIN" or c.qa_org_id==user.organization_id],
         "reports": [report_json(db, r) for r in report_rows],
         "legacyReviews": data["reviews"],
     }
 
 
 @router.get("/api/qa/trace/{lot_id}")
-def genealogy(lot_id: str, db: DB, user: Staff):
+def genealogy(lot_id: str, db: DB, user: Reader):
     root = trace_lot(db, user, lot_id)
     root = (
         db.query(HarvestLot)
@@ -350,6 +380,7 @@ def accept(case_id: str, body: AcceptBody, db: DB, user: Staff):
         raise HTTPException(409, "Yêu cầu đã được xử lý; hãy tải lại.")
     if case.status not in {"QUEUED", "DRAFT"} or (
         lot.status not in QUEUE_STATES
+        and not raw_case_valid(case, lot)
         and not (case.hold_recall_id and lot.status == "QUARANTINED")
     ):
         raise HTTPException(
@@ -365,7 +396,7 @@ def accept(case_id: str, body: AcceptBody, db: DB, user: Staff):
     if (
         not assignee
         or assignee.status != "ACTIVE"
-        or role_code(db, assignee) != "QA"
+        or not has_role(db, assignee, "QA")
         or assignee.organization_id != case.qa_org_id
     ):
         raise HTTPException(
@@ -390,7 +421,7 @@ def accept(case_id: str, body: AcceptBody, db: DB, user: Staff):
     case.accepted_at = case.accepted_at or utcnow()
     case.record_version += 1
     case.updated_at = utcnow()
-    if lot.status != "QA_REVIEWING" and not case.hold_recall_id:
+    if lot.status != "QA_REVIEWING" and not case.hold_recall_id and case.stage != "INPUT":
         old = lot.status
         transition(lot, "QA_REVIEWING")
         add_history(db, lot, user, old, lot.status, body.reason)
@@ -474,6 +505,24 @@ def decide(
     draft = InspectionDraft.model_validate(case.draft_json or {})
     snapshot = validate_observations(db, case, lot, draft, decision=body.decision)
     snapshot["dossierVersionId"] = case.dossier_version_id
+    snapshot["stage"] = case.stage
+    if case.stage == "INPUT":
+        if body.decision not in {"APPROVED", "REJECTED"} or body.release_hold:
+            raise HTTPException(422, "Kiểm định đầu vào cần kết quả đạt hoặc không đạt; dùng lượt tái kiểm định để đánh giá lại.")
+        case.status = "ISSUED"
+        case.record_version += 1
+        case.updated_at = utcnow()
+        lot.record_version += 1
+        lot.updated_at = utcnow()
+        report = make_report(db,user,lot,body.decision,body.reason,snapshot,case=case)
+        add_history(db,lot,user,lot.status,lot.status,body.reason)
+        add_event(db,lot,user,"INPUT_QA_"+body.decision,"",body.reason,
+            facts={"inspectionId":case.inspection_id,"reportId":report.report_id,"inspectionSnapshot":snapshot})
+        audit(db,user,"INPUT_QA_"+body.decision,"QA_INSPECTION_REPORT",report.report_id,body.reason)
+        result={"lot":serialize_lot(db,lot),"report":report_json(db,report)}
+        save_idempotent(db,user,"QA_DECISION",idempotency_key,report.report_id,result)
+        db.commit()
+        return result
     review_id = None
     old = lot.status
     if body.decision in {"APPROVED", "REJECTED"}:
@@ -663,9 +712,15 @@ def create_retest(db, user, lot, reason, hold_id=None):
     db.add(new)
     db.flush()
     dossier_row.status = "PENDING_REVIEW"
-    if not hold_id:
+    from .packer import is_finished
+    input_stage = not is_finished(db, lot) and lot.status == "RECEIVED"
+    if not hold_id and not input_stage:
         transition(lot, "QA_RETEST_PENDING")
     case = ensure_inspection(db, lot, new)
+    if input_stage:
+        case.stage = "INPUT"
+        lot.record_version += 1
+        lot.updated_at = utcnow()
     case.hold_recall_id = hold_id
     return case
 
@@ -684,11 +739,29 @@ def retest(
         return cached
     lot = get_scoped_lot(db, user, lot_id)
     assert_version(lot, body.expected_version)
+    from .packer import is_finished
+    if lot.status == "RECEIVED" and not is_finished(db, lot):
+        previous = db.query(QAInspection).filter_by(lot_id=lot_id,stage="INPUT").order_by(QAInspection.submitted_at.desc()).first()
+        if not previous or previous.status != "ISSUED" or previous.qa_org_id != user.organization_id:
+            raise HTTPException(409, "Cần kết quả đầu vào đã ban hành tại cơ sở trước khi tái kiểm định.")
+        if descendants(db,lot_id) != {lot_id} and previous:
+            # Changing an approval after consumption needs containment of its descendants.
+            raise HTTPException(409, "Nguyên liệu đã có lô dẫn xuất; cần cách ly phạm vi liên quan trước.")
+        assert_not_blocked(db,lot)
+        case = create_retest(db,user,lot,body.reason)
+        audit(db,user,"INPUT_QA_RETEST","QA_INSPECTION",case.inspection_id,body.reason)
+        add_event(db,lot,user,"INPUT_QA_RETEST","",body.reason,facts={"inspectionId":case.inspection_id})
+        result={"request":case_json(db,lot,case)}
+        save_idempotent(db,user,"QA_RETEST",idempotency_key,case.inspection_id,result)
+        db.commit()
+        return result
     if lot.status not in {"REJECTED", "APPROVED", "QUARANTINED"}:
         raise HTTPException(
             409,
             "Chỉ mở lượt tái kiểm định sau kết quả đã ban hành. Trong hàng đợi, dùng quyết định tái kiểm định.",
         )
+    if lot.qa_org_id != user.organization_id:
+        raise HTTPException(403,"Chỉ tái kiểm định hồ sơ được giao cho đơn vị hiện tại.")
     old = lot.status
     hold_id = None
     if old == "QUARANTINED":
@@ -787,6 +860,7 @@ def amend(
             "meaning": "Bổ sung/đính chính nhận xét, không thay kết luận hoặc số liệu gốc; thay kết luận cần tái kiểm định.",
         },
         corrects=report_id,
+        stage=original.stage,
     )
     add_event(
         db,
@@ -831,7 +905,7 @@ def contain(
             db.query(HarvestLot).filter(HarvestLot.lot_id.in_(affected_ids)).all()
         )
         if role_code(db, user) != "ADMIN" and any(
-            l.qa_org_id != user.organization_id for l in affected
+            l.qa_org_id != user.organization_id and l.custodian_org_id != user.organization_id for l in affected
         ):
             raise HTTPException(
                 403,
@@ -1023,7 +1097,7 @@ def create_standard(
 
 
 @router.get("/api/qa/certificates")
-def certificates(db: DB, user: Staff):
+def certificates(db: DB, user: Reader):
     table = SCHEMA_TABLES["organization_certificate"]
     ids = [l.lot_id for l in scoped_lots(db, user)]
     users = db.query(UserAccount.user_id).filter_by(
@@ -1137,7 +1211,7 @@ def record_certificate(
 
 
 @router.get("/api/qa/certificates/{certificate_id}/file")
-async def certificate_file(certificate_id: str, db: DB, user: Staff):
+async def certificate_file(certificate_id: str, db: DB, user: Reader):
     row = next(
         (
             c
@@ -1150,11 +1224,11 @@ async def certificate_file(certificate_id: str, db: DB, user: Staff):
         raise HTTPException(404, "Không tìm thấy chứng nhận trong phạm vi hiện tại.")
     from .api_files import serve_file
 
-    return await serve_file(db.get(FileAsset, row["file_id"]))
+    return await serve_file(db.get(FileAsset, row["file_id"]), db)
 
 
 @router.post("/api/qa/lots/{lot_id}/risk-analysis")
-def qa_risks(lot_id: str, db: DB, user: QA):
+def qa_risks(lot_id: str, db: DB, user: Reader):
     from .http_security import consume_limit
     from .quality_risk import analyze
 
@@ -1173,7 +1247,7 @@ def qa_risks(lot_id: str, db: DB, user: QA):
 
 
 @router.post("/api/qa/lots/{lot_id}/summary")
-async def qa_summary(lot_id: str, db: DB, user: QA):
+async def qa_summary(lot_id: str, db: DB, user: Reader):
     from .ai import assist
 
     lot = get_scoped_lot(db, user, lot_id)

@@ -1,6 +1,7 @@
 """Quality management E2E, synthetic observations/documents only in a temp DB."""
 
 import uuid
+from copy import deepcopy
 from datetime import timedelta, datetime, time
 from sqlalchemy import text
 import pytest
@@ -39,6 +40,7 @@ def prepare(farmer, packer, count=12, outputs=None):
             ],
             "outputs": outputs or [packaging(count)],
             "output_kind": "FINISHED",
+            "require_finished_inspection": True,
             "note": "Mẻ thử kiểm định thực tế qua API",
         },
     )["lots"]
@@ -51,6 +53,7 @@ def prepare(farmer, packer, count=12, outputs=None):
                 {
                     "expected_version": lot["version"],
                     "note": "Đề nghị QA tiếp nhận hồ sơ thử nghiệm",
+                    "qa_org_id": "org-enterprise",
                 },
                 expected=200,
             )["lot"]
@@ -98,7 +101,6 @@ def save(qa, case, assessment="PASS", evidence=None):
                         "method": i["definition"].get("method")
                         or "Đối chiếu hồ sơ trong kiểm thử",
                         "threshold": i["definition"].get("threshold") or "",
-                        "unit": i["definition"].get("unit") or "",
                         "reference": check["source"] or "Checklist hồ sơ kiểm thử",
                         "assessment": assessment,
                         "comment": "Quan sát tổng hợp thử nghiệm, không phải xét nghiệm an toàn thực phẩm",
@@ -157,7 +159,8 @@ def test_observations_draft_publication_immutability_and_customer_trace():
                         "method": "Đo bằng thước trong test",
                         "threshold": "Tối thiểu 10 theo SOP thử nghiệm",
                         "unit": "cm",
-                    }
+                    },
+                    {"text": "Màu sắc", "kind": "DOCUMENT", "method": "Quan sát bằng mắt"},
                 ],
             },
         )["checklist"]
@@ -197,6 +200,13 @@ def test_observations_draft_publication_immutability_and_customer_trace():
         )
         assert file.status_code == 201, file.text
         case = save(qa, case, evidence=[file.json()["id"]])
+        assert [r["unit"] for r in case["draft"]["samples"][0]["results"]] == ["cm", ""]
+        incorrect_units = deepcopy(case["draft"])
+        incorrect_units["samples"][0]["results"][0]["unit"] = "mm"
+        mismatch = qa.put(f"/api/qa/requests/{case['id']}/draft", json={
+            "expected_version": case["version"], "draft": incorrect_units,
+        })
+        assert mismatch.status_code == 422 and "C1" in mismatch.json()["detail"] and "cm" in mismatch.json()["detail"]
         # Re-login reads the saved draft rather than relying on local React state.
         with client_for("QA") as fresh:
             saved_case = current_case(fresh, lot["id"])
@@ -209,6 +219,7 @@ def test_observations_draft_publication_immutability_and_customer_trace():
         assert result["lot"]["status"] == "APPROVED"
         report = result["report"]
         assert report["snapshot"]["evidence"][0]["sha256"]
+        assert [r["unit"] for r in report["snapshot"]["samples"][0]["results"]] == ["cm", ""]
         assert (
             packer.get(f"/api/lots/{lot['id']}").json()["lot"]["status"] == "APPROVED"
         )
@@ -519,7 +530,8 @@ def test_assignment_draft_scope_stale_updates_and_role_permissions():
             )
         assert outsider.get("/api/qa/workspace").json()["requests"] == []
         assert outsider.get(f"/api/qa/lots/{lot['id']}/dossier").status_code == 403
-        assert packer.get("/api/qa/workspace").status_code == 403
+        assert packer.get("/api/qa/workspace").status_code == 200
+        assert packer.post(f"/api/qa/requests/{case['id']}/accept",json={"expected_version":case["version"],"reason":"Cannot inspect externally assigned dossier"}).status_code == 403
         assert farmer.get("/api/qa/workspace").status_code == 403
         assert (
             second.put(

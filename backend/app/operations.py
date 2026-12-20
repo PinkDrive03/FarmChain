@@ -1,12 +1,13 @@
 """Explicit local operations. Backups contain confidential data; never serve them via HTTP."""
 
 import json
+import base64
 import os
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import Date, DateTime, Numeric, select, func, MetaData
+from sqlalchemy import Date, DateTime, Numeric, LargeBinary, select, func, MetaData
 from .database import Base, utcnow
 from .models import (
     Organization,
@@ -150,7 +151,7 @@ def backup(engine, path):
                 if table.name == "schema_migration":
                     continue
                 payload["tables"][table.name] = [
-                    normalize(dict(r))
+                    normalize({key: {"$binary": base64.b64encode(value).decode("ascii")} if isinstance(value, (bytes, bytearray, memoryview)) else value for key, value in dict(r).items()})
                     for r in connection.execute(select(table)).mappings()
                 ]
     target = Path(path).resolve()
@@ -197,7 +198,11 @@ def restore(engine, path):
                     value = row.get(column.name)
                     if value is None:
                         continue
-                    if isinstance(column.type, DateTime):
+                    if isinstance(column.type, LargeBinary):
+                        if not isinstance(value, dict) or set(value) != {"$binary"}:
+                            raise RuntimeError("Invalid binary backup data")
+                        row[column.name] = base64.b64decode(value["$binary"], validate=True)
+                    elif isinstance(column.type, DateTime):
                         row[column.name] = datetime.fromisoformat(
                             value.replace("Z", "+00:00")
                         )
